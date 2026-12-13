@@ -37,6 +37,7 @@ public sealed class SpatialAndOwnershipTests : IAsyncLifetime
                         ["Jwt:SigningKey"] = "INTEGRATION_TEST_SECRET_KEY_AT_LEAST_32_CHARACTERS",
                         ["SeedAdmin:Email"] = "admin.food@nutrition.eg",
                         ["SeedAdmin:Password"] = "AdminPass2026!",
+                        ["SeedSampleData"] = "false",
                         ["RateLimiting:AuthPermitLimit"] = "100"
                     });
                 });

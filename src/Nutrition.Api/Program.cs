@@ -185,6 +185,7 @@ if (!app.Configuration.GetValue("SkipStartupSeed", false))
     {
         await db.Database.MigrateAsync();
         await IdentitySeeder.SeedAsync(app.Services);
+        await DevDataSeeder.SeedSampleDataAsync(app.Services);
     }
 }
 

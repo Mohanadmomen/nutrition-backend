@@ -41,6 +41,7 @@ public sealed class DoctorDirectoryAndSlotsTests : IAsyncLifetime
                         ["ConnectionStrings:DefaultConnection"] = connectionString,
                         ["Jwt:SigningKey"] = "INTEGRATION_TEST_SECRET_KEY_AT_LEAST_32_CHARACTERS",
                         ["FileStorage:RootPath"] = _tempFilesDir,
+                        ["SeedSampleData"] = "false",
                         ["RateLimiting:AuthPermitLimit"] = "50"
                     });
                 });
