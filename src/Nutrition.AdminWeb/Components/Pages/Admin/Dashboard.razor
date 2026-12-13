@@ -1,0 +1,62 @@
+@page "/admin"
+@attribute [Authorize(Roles = UserRoles.Admin)]
+@rendermode InteractiveServer
+@inject IAdminService AdminService
+
+@{
+    var isAr = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName != "en";
+}
+
+<h1 class="page-title">@(isAr ? "لوحة معلومات الإدارة" : "Admin Dashboard")</h1>
+
+@if (_loading)
+{
+    <div class="panel">@(isAr ? "جاري التحميل..." : "Loading...")</div>
+}
+else if (_dashboard is not null)
+{
+    <div class="kpi-strip">
+        <div class="kpi-card">
+            <div class="kpi-label">@(isAr ? "أطباء بانتظار الاعتماد" : "Pending Doctors")</div>
+            <div class="kpi-value">@_dashboard.PendingDoctorsCount</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-label">@(isAr ? "أصحاب مطاعم بانتظار الاعتماد" : "Pending Owners")</div>
+            <div class="kpi-value">@_dashboard.PendingOwnersCount</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-label">@(isAr ? "مدفوعات بانتظار المراجعة" : "Pending Payments")</div>
+            <div class="kpi-value">@_dashboard.PendingPaymentsCount</div>
+        </div>
+    </div>
+
+    <div class="kpi-strip">
+        <div class="kpi-card">
+            <div class="kpi-label">@(isAr ? "إجمالي المدفوعات المستلمة" : "Payments Received (EGP)")</div>
+            <div class="kpi-value">@_dashboard.TotalPaymentsReceivedEgp.ToString("N2")</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-label">@(isAr ? "عمولة المنصة" : "Commission Earned (EGP)")</div>
+            <div class="kpi-value">@_dashboard.TotalCommissionEarnedEgp.ToString("N2")</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-label">@(isAr ? "مستحقات الأطباء المعلقة" : "Pending Doctor Payouts")</div>
+            <div class="kpi-value">@_dashboard.PendingDoctorPayoutsEgp.ToString("N2")</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-label">@(isAr ? "استردادات المرضى المعلقة" : "Pending Refunds Due")</div>
+            <div class="kpi-value">@_dashboard.PendingPatientRefundsEgp.ToString("N2")</div>
+        </div>
+    </div>
+}
+
+@code {
+    private AdminDashboardDto? _dashboard;
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _dashboard = await AdminService.GetDashboardAsync();
+        _loading = false;
+    }
+}

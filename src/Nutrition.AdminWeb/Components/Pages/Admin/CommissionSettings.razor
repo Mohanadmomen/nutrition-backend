@@ -1,0 +1,45 @@
+@page "/admin/settings"
+@attribute [Authorize(Roles = UserRoles.Admin)]
+@rendermode InteractiveServer
+@inject IAdminService AdminService
+@inject AuthenticationStateProvider AuthStateProvider
+
+@{
+    var isAr = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName != "en";
+}
+
+<h1 class="page-title">@(isAr ? "إعدادات العمولة" : "Commission Settings")</h1>
+
+@if (!string.IsNullOrEmpty(_message))
+{
+    <div class="@(_isError ? "alert-error" : "alert-success")">@_message</div>
+}
+
+<div class="panel" style="max-width:480px;">
+    <label>@(isAr ? "نسبة عمولة المنصة (مثال: 0.15 = 15%)" : "Default Platform Commission Rate (e.g., 0.1500 = 15%)")</label>
+    <input class="input" type="number" step="0.01" min="0" max="1" @bind="_rate" style="margin: 8px 0 16px;" />
+    <button class="btn btn-primary" @onclick="SaveAsync">@(isAr ? "حفظ" : "Save Commission Rate")</button>
+</div>
+
+@code {
+    private decimal _rate;
+    private string? _message;
+    private bool _isError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _rate = await AdminService.GetDefaultCommissionRateAsync();
+    }
+
+    private async Task SaveAsync()
+    {
+        try
+        {
+            var state = await AuthStateProvider.GetAuthenticationStateAsync();
+            var adminId = Guid.Parse(state.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            await AdminService.UpdateDefaultCommissionRateAsync(adminId, _rate, null);
+            _isError = false; _message = "Commission rate updated for future bookings.";
+        }
+        catch (Exception ex) { _isError = true; _message = ex.Message; }
+    }
+}

@@ -1,0 +1,23 @@
+@{
+    var isAr = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName != "en";
+}
+
+<aside class="sidebar">
+    <div class="sidebar-brand">@(isAr ? "نوريش مصر" : "Nourish Egypt")</div>
+    <AuthorizeView Roles="@UserRoles.Admin">
+        <NavLink class="nav-link" href="/admin" Match="NavLinkMatch.All">@(isAr ? "لوحة المعلومات" : "Dashboard")</NavLink>
+        <NavLink class="nav-link" href="/admin/doctors">@(isAr ? "اعتماد الأطباء" : "Doctor Approvals")</NavLink>
+        <NavLink class="nav-link" href="/admin/approvals/owners">@(isAr ? "اعتماد أصحاب المطاعم" : "Owner Approvals")</NavLink>
+        <NavLink class="nav-link" href="/admin/payments">@(isAr ? "مراجعة المدفوعات" : "Payment Queue")</NavLink>
+        <NavLink class="nav-link" href="/admin/bookings">@(isAr ? "الحجوزات" : "Bookings")</NavLink>
+        <NavLink class="nav-link" href="/admin/ledger">@(isAr ? "السجل المالي والتحويلات" : "Ledger & Payouts")</NavLink>
+        <NavLink class="nav-link" href="/admin/restaurants">@(isAr ? "المطاعم الصحية" : "Restaurants")</NavLink>
+        <NavLink class="nav-link" href="/admin/offers">@(isAr ? "العروض" : "Offers")</NavLink>
+        <NavLink class="nav-link" href="/admin/users">@(isAr ? "المستخدمون" : "Users")</NavLink>
+        <NavLink class="nav-link" href="/admin/settings">@(isAr ? "إعدادات العمولة" : "Commission Settings")</NavLink>
+        <NavLink class="nav-link" href="/admin/audit-logs">@(isAr ? "سجل التدقيق" : "Audit Logs")</NavLink>
+    </AuthorizeView>
+    <AuthorizeView Roles="@UserRoles.RestaurantOwner">
+        <NavLink class="nav-link" href="/owner" Match="NavLinkMatch.All">@(isAr ? "لوحة صاحب المطعم" : "Owner Dashboard")</NavLink>
+    </AuthorizeView>
+</aside>

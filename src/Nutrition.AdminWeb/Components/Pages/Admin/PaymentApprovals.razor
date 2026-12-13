@@ -1,0 +1,97 @@
+@page "/admin/payments"
+@attribute [Authorize(Roles = UserRoles.Admin)]
+@rendermode InteractiveServer
+@inject IAdminService AdminService
+@inject AuthenticationStateProvider AuthStateProvider
+
+@{
+    var isAr = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName != "en";
+}
+
+<h1 class="page-title">@(isAr ? "مراجعة المدفوعات اليدوية" : "Manual Payment Verification Queue")</h1>
+
+@if (!string.IsNullOrEmpty(_message))
+{
+    <div class="@(_isError ? "alert-error" : "alert-success")">@_message</div>
+}
+
+<div class="panel">
+    <table>
+        <thead>
+            <tr>
+                <th>@(isAr ? "مرجع الحجز" : "Booking")</th>
+                <th>@(isAr ? "الطريقة والمرجع" : "Method & Ref")</th>
+                <th>@(isAr ? "المبلغ" : "Expected / Submitted")</th>
+                <th>@(isAr ? "الإيصال" : "Screenshot")</th>
+                <th>@(isAr ? "الحالة" : "Status")</th>
+                <th>@(isAr ? "إجراءات" : "Actions")</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var p in _payments)
+            {
+                <tr>
+                    <td><strong>@p.BookingReference</strong><br /><small>@p.PatientName -> @p.DoctorName</small></td>
+                    <td>@p.Method<br /><code>@p.ReferenceNumber</code></td>
+                    <td>@p.ExpectedGrossAmountEgp.ToString("N2") / @p.SubmittedAmountEgp.ToString("N2") EGP</td>
+                    <td><a href="@($"/files/{p.ScreenshotFileId}")" target="_blank">@(isAr ? "معاينة الصورة" : "View Screenshot")</a></td>
+                    <td><span class="badge">@p.ReviewStatus</span></td>
+                    <td>
+                        @if (p.ReviewStatus == "Pending")
+                        {
+                            <div class="row-actions">
+                                <button class="btn btn-primary" @onclick="() => ApproveAsync(p.PaymentId)">@(isAr ? "تأكيد وصول المبلغ" : "Confirm Funds & Approve")</button>
+                                <input class="input" style="max-width:170px;" placeholder="@(isAr ? "سبب الرفض" : "Rejection reason")" @bind="_rejectReasons[p.PaymentId]" />
+                                <button class="btn btn-danger" @onclick="() => RejectAsync(p.PaymentId)">@(isAr ? "رفض" : "Reject")</button>
+                            </div>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    private IReadOnlyList<AdminPaymentQueueItemDto> _payments = [];
+    private readonly Dictionary<Guid, string> _rejectReasons = new();
+    private string? _message;
+    private bool _isError;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _payments = await AdminService.GetPaymentsQueueAsync();
+        foreach (var p in _payments)
+            _rejectReasons.TryAdd(p.PaymentId, string.Empty);
+    }
+
+    private async Task<Guid> GetAdminIdAsync()
+    {
+        var state = await AuthStateProvider.GetAuthenticationStateAsync();
+        return Guid.Parse(state.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+    }
+
+    private async Task ApproveAsync(Guid paymentId)
+    {
+        try
+        {
+            await AdminService.ApprovePaymentAsync(await GetAdminIdAsync(), paymentId, null);
+            _isError = false; _message = "Payment verified & booking confirmed.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { _isError = true; _message = ex.Message; }
+    }
+
+    private async Task RejectAsync(Guid paymentId)
+    {
+        try
+        {
+            await AdminService.RejectPaymentAsync(await GetAdminIdAsync(), paymentId, _rejectReasons[paymentId], null);
+            _isError = false; _message = "Payment rejected & slot released.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { _isError = true; _message = ex.Message; }
+    }
+}

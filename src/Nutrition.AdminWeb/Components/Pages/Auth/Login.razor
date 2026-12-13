@@ -1,0 +1,40 @@
+@page "/"
+@page "/login"
+@attribute [AllowAnonymous]
+
+@{
+    var isAr = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName != "en";
+}
+
+<div class="auth-page">
+    <div class="panel">
+        <h1 class="page-title">@(isAr ? "تسجيل الدخول للوحة التحكم" : "Web Panel Sign In")</h1>
+        @if (!string.IsNullOrEmpty(Error))
+        {
+            <div class="alert-error">
+                @(Error == "role"
+                    ? (isAr ? "هذه اللوحة مخصصة للإدارة وأصحاب المطاعم فقط." : "This panel is for Admins and Restaurant Owners only.")
+                    : (isAr ? "البريد الإلكتروني أو كلمة المرور غير صحيحة." : "Invalid email or password."))
+            </div>
+        }
+        <form method="post" action="/auth/login-post">
+            <AntiforgeryToken />
+            <div style="margin-bottom: 16px;">
+                <label>@(isAr ? "البريد الإلكتروني" : "Email")</label>
+                <input class="input" type="email" name="email" required />
+            </div>
+            <div style="margin-bottom: 16px;">
+                <label>@(isAr ? "كلمة المرور" : "Password")</label>
+                <input class="input" type="password" name="password" required />
+            </div>
+            <button type="submit" class="btn btn-primary" style="width: 100%;">
+                @(isAr ? "دخول" : "Sign In")
+            </button>
+        </form>
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromQuery]
+    public string? Error { get; set; }
+}

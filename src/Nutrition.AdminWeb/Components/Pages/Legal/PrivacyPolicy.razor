@@ -1,0 +1,19 @@
+@page "/privacy-policy"
+@attribute [AllowAnonymous]
+@inject IPrivacyPolicyService PrivacyPolicyService
+
+@{
+    var locale = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en" ? "en" : "ar";
+    var policy = PrivacyPolicyService.GetPrivacyPolicy(locale);
+}
+
+<h1 class="page-title">@policy.Title</h1>
+<p style="color: var(--text-secondary);">@CairoTimeHelper.ToCairoTime(policy.LastUpdatedUtc).ToString("yyyy-MM-dd") (Cairo)</p>
+
+@foreach (var sec in policy.Sections)
+{
+    <div class="panel">
+        <h3 style="margin-top:0;">@sec.Heading</h3>
+        <p style="margin-bottom:0;">@sec.Body</p>
+    </div>
+}

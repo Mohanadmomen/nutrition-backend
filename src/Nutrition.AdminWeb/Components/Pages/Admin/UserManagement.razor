@@ -1,0 +1,91 @@
+@page "/admin/users"
+@attribute [Authorize(Roles = UserRoles.Admin)]
+@rendermode InteractiveServer
+@inject IAdminService AdminService
+@inject AuthenticationStateProvider AuthStateProvider
+
+@{
+    var isAr = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName != "en";
+}
+
+<h1 class="page-title">@(isAr ? "إدارة المستخدمين" : "User Management")</h1>
+
+@if (!string.IsNullOrEmpty(_message))
+{
+    <div class="@(_isError ? "alert-error" : "alert-success")">@_message</div>
+}
+
+<div class="panel">
+    <table>
+        <thead>
+            <tr>
+                <th>@(isAr ? "الاسم" : "Name")</th>
+                <th>@(isAr ? "البريد" : "Email")</th>
+                <th>@(isAr ? "الدور" : "Role")</th>
+                <th>@(isAr ? "الحالة" : "Status")</th>
+                <th>@(isAr ? "إجراء" : "Action")</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var u in _users)
+            {
+                <tr>
+                    <td>@u.FullName</td>
+                    <td>@u.Email</td>
+                    <td><span class="badge">@u.Role</span></td>
+                    <td>@(u.IsDeleted ? "Deleted" : (u.IsActive ? "Active" : "Suspended"))</td>
+                    <td>
+                        @if (!u.IsDeleted && u.Role != UserRoles.Admin)
+                        {
+                            @if (u.IsActive)
+                            {
+                                <button class="btn btn-danger" @onclick="() => SuspendAsync(u.Id)">@(isAr ? "إيقاف" : "Suspend")</button>
+                            }
+                            else
+                            {
+                                <button class="btn btn-primary" @onclick="() => ReactivateAsync(u.Id)">@(isAr ? "إعادة تفعيل" : "Reactivate")</button>
+                            }
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    private IReadOnlyList<Nutrition.Application.Common.Interfaces.IdentityUserRecord> _users = [];
+    private string? _message;
+    private bool _isError;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+    private async Task LoadAsync() => _users = await AdminService.GetUsersAsync();
+
+    private async Task<Guid> GetAdminIdAsync()
+    {
+        var state = await AuthStateProvider.GetAuthenticationStateAsync();
+        return Guid.Parse(state.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+    }
+
+    private async Task SuspendAsync(Guid userId)
+    {
+        try
+        {
+            await AdminService.SuspendUserAsync(await GetAdminIdAsync(), userId, null);
+            _isError = false; _message = "User suspended and tokens revoked.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { _isError = true; _message = ex.Message; }
+    }
+
+    private async Task ReactivateAsync(Guid userId)
+    {
+        try
+        {
+            await AdminService.ReactivateUserAsync(await GetAdminIdAsync(), userId, null);
+            _isError = false; _message = "User reactivated.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { _isError = true; _message = ex.Message; }
+    }
+}

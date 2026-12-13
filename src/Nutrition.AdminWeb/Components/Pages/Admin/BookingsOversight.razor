@@ -1,0 +1,78 @@
+@page "/admin/bookings"
+@attribute [Authorize(Roles = UserRoles.Admin)]
+@rendermode InteractiveServer
+@inject IAdminService AdminService
+@inject AuthenticationStateProvider AuthStateProvider
+
+@{
+    var isAr = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName != "en";
+}
+
+<h1 class="page-title">@(isAr ? "إدارة الحجوزات" : "Bookings Oversight")</h1>
+
+@if (!string.IsNullOrEmpty(_message))
+{
+    <div class="@(_isError ? "alert-error" : "alert-success")">@_message</div>
+}
+
+<div class="panel">
+    <table>
+        <thead>
+            <tr>
+                <th>@(isAr ? "المرجع" : "Ref")</th>
+                <th>@(isAr ? "المريض / الطبيب" : "Patient / Doctor")</th>
+                <th>@(isAr ? "الموعد (القاهرة)" : "Session (Cairo)")</th>
+                <th>@(isAr ? "الحالة" : "Status")</th>
+                <th>@(isAr ? "إجراء" : "Intervention")</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var b in _bookings)
+            {
+                <tr>
+                    <td><code>@b.BookingReference</code></td>
+                    <td>@b.PatientName -> @b.DoctorName</td>
+                    <td>@CairoTimeHelper.ToCairoTime(b.SessionStartAtUtc).ToString("yyyy-MM-dd HH:mm")</td>
+                    <td><span class="badge">@b.Status</span></td>
+                    <td>
+                        @if (b.Status == "Confirmed")
+                        {
+                            <div class="row-actions">
+                                <input class="input" style="max-width:170px;" placeholder="@(isAr ? "سبب الإلغاء" : "Reason")" @bind="_reasons[b.Id]" />
+                                <button class="btn btn-danger" @onclick="() => CancelRefundAsync(b.Id)">@(isAr ? "إلغاء واسترداد كامل" : "Cancel & Full Refund")</button>
+                            </div>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    private IReadOnlyList<BookingListItemDto> _bookings = [];
+    private readonly Dictionary<Guid, string> _reasons = new();
+    private string? _message;
+    private bool _isError;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _bookings = await AdminService.GetBookingsAsync();
+        foreach (var b in _bookings) _reasons.TryAdd(b.Id, string.Empty);
+    }
+
+    private async Task CancelRefundAsync(Guid bookingId)
+    {
+        try
+        {
+            var state = await AuthStateProvider.GetAuthenticationStateAsync();
+            var adminId = Guid.Parse(state.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            await AdminService.CancelAndRefundBookingAsync(adminId, bookingId, _reasons[bookingId], null);
+            _isError = false; _message = "Booking cancelled and full refund queued.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { _isError = true; _message = ex.Message; }
+    }
+}

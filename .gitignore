@@ -1,0 +1,11 @@
+# .NET / Visual Studio
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.log
+TestResults/
+appsettings.Local.json
+appsettings.Production.json
+firebase-service-account*.json

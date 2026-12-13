@@ -1,0 +1,87 @@
+@page "/admin/offers"
+@attribute [Authorize(Roles = UserRoles.Admin)]
+@rendermode InteractiveServer
+@inject IRestaurantService RestaurantService
+@inject AuthenticationStateProvider AuthStateProvider
+
+@{
+    var isAr = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName != "en";
+}
+
+<h1 class="page-title">@(isAr ? "إدارة عروض المطاعم" : "Offers Manager & Approvals")</h1>
+
+@if (!string.IsNullOrEmpty(_message))
+{
+    <div class="@(_isError ? "alert-error" : "alert-success")">@_message</div>
+}
+
+<div class="panel">
+    <table>
+        <thead>
+            <tr>
+                <th>@(isAr ? "المطعم" : "Restaurant")</th>
+                <th>@(isAr ? "العرض" : "Offer")</th>
+                <th>@(isAr ? "الفترة (القاهرة)" : "Dates (Cairo)")</th>
+                <th>@(isAr ? "الحالة" : "Status")</th>
+                <th>@(isAr ? "إجراءات" : "Actions")</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var o in _offers)
+            {
+                <tr>
+                    <td>@o.RestaurantNameEn</td>
+                    <td><strong>@o.TitleEn</strong> (@o.DiscountLabel)<br /><small>@o.TitleAr</small></td>
+                    <td>@CairoTimeHelper.ToCairoTime(o.StartsAtUtc).ToString("yyyy-MM-dd") -> @CairoTimeHelper.ToCairoTime(o.EndsAtUtc).ToString("yyyy-MM-dd")</td>
+                    <td><span class="badge">@o.ApprovalStatus</span></td>
+                    <td>
+                        <div class="row-actions">
+                            @if (o.ApprovalStatus != "Approved")
+                            {
+                                <button class="btn btn-primary" @onclick="() => ApproveAsync(o.Id)">@(isAr ? "اعتماد" : "Approve")</button>
+                            }
+                            <button class="btn btn-danger" @onclick="() => RejectAsync(o.Id)">@(isAr ? "رفض" : "Reject")</button>
+                        </div>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    private IReadOnlyList<RestaurantOfferDto> _offers = [];
+    private string? _message;
+    private bool _isError;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+    private async Task LoadAsync() => _offers = await RestaurantService.GetAllOffersForAdminAsync();
+
+    private async Task<Guid> GetAdminIdAsync()
+    {
+        var state = await AuthStateProvider.GetAuthenticationStateAsync();
+        return Guid.Parse(state.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+    }
+
+    private async Task ApproveAsync(Guid id)
+    {
+        try
+        {
+            await RestaurantService.ApproveOfferAsync(await GetAdminIdAsync(), id, null);
+            _isError = false; _message = "Offer approved.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { _isError = true; _message = ex.Message; }
+    }
+
+    private async Task RejectAsync(Guid id)
+    {
+        try
+        {
+            await RestaurantService.RejectOfferAsync(await GetAdminIdAsync(), id, "Offer details incomplete", null);
+            _isError = false; _message = "Offer rejected.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { _isError = true; _message = ex.Message; }
+    }
+}

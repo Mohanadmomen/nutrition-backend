@@ -1,0 +1,102 @@
+@page "/admin/doctors"
+@attribute [Authorize(Roles = UserRoles.Admin)]
+@rendermode InteractiveServer
+@inject IAdminService AdminService
+@inject AuthenticationStateProvider AuthStateProvider
+
+@{
+    var isAr = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName != "en";
+}
+
+<h1 class="page-title">@(isAr ? "اعتماد الأطباء" : "Doctor Approvals")</h1>
+
+@if (!string.IsNullOrEmpty(_message))
+{
+    <div class="@(_isError ? "alert-error" : "alert-success")">@_message</div>
+}
+
+<div class="panel">
+    <table>
+        <thead>
+            <tr>
+                <th>@(isAr ? "الاسم" : "Name")</th>
+                <th>@(isAr ? "التخصص" : "Specialty")</th>
+                <th>@(isAr ? "السعر" : "Price (EGP)")</th>
+                <th>@(isAr ? "الترخيص" : "License")</th>
+                <th>@(isAr ? "الحالة" : "Status")</th>
+                <th>@(isAr ? "إجراءات" : "Actions")</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var doc in _doctors)
+            {
+                <tr>
+                    <td><strong>@doc.FullName</strong><br /><small>@doc.Email</small></td>
+                    <td>@doc.Specialty</td>
+                    <td>@doc.SessionPriceEgp.ToString("N2")</td>
+                    <td>
+                        @doc.LicenseNumber<br />
+                        <a href="@($"/files/{doc.LicenseFileId}")" target="_blank">@(isAr ? "عرض المستند" : "Inspect File")</a>
+                    </td>
+                    <td><span class="badge">@doc.ApprovalStatus</span></td>
+                    <td>
+                        <div class="row-actions">
+                            @if (doc.ApprovalStatus != "Approved")
+                            {
+                                <button class="btn btn-primary" @onclick="() => ApproveAsync(doc.DoctorId)">@(isAr ? "اعتماد" : "Approve")</button>
+                            }
+                            <input class="input" style="max-width:180px;" placeholder="@(isAr ? "سبب الرفض" : "Rejection reason")" @bind="_rejectReasons[doc.DoctorId]" />
+                            <button class="btn btn-danger" @onclick="() => RejectAsync(doc.DoctorId)">@(isAr ? "رفض" : "Reject")</button>
+                        </div>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    private IReadOnlyList<AdminDoctorQueueItemDto> _doctors = [];
+    private readonly Dictionary<Guid, string> _rejectReasons = new();
+    private string? _message;
+    private bool _isError;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _doctors = await AdminService.GetDoctorsQueueAsync();
+        foreach (var d in _doctors)
+            _rejectReasons.TryAdd(d.DoctorId, string.Empty);
+    }
+
+    private async Task<Guid> GetAdminIdAsync()
+    {
+        var state = await AuthStateProvider.GetAuthenticationStateAsync();
+        return Guid.Parse(state.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+    }
+
+    private async Task ApproveAsync(Guid doctorId)
+    {
+        try
+        {
+            await AdminService.ApproveDoctorAsync(await GetAdminIdAsync(), doctorId, null);
+            _isError = false;
+            _message = "Doctor approved.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { _isError = true; _message = ex.Message; }
+    }
+
+    private async Task RejectAsync(Guid doctorId)
+    {
+        try
+        {
+            await AdminService.RejectDoctorAsync(await GetAdminIdAsync(), doctorId, _rejectReasons[doctorId], null);
+            _isError = false;
+            _message = "Doctor rejected.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { _isError = true; _message = ex.Message; }
+    }
+}

@@ -1,0 +1,43 @@
+@inherits LayoutComponentBase
+@inject NavigationManager Navigation
+
+@{
+    var isAr = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName != "en";
+    var nextLang = isAr ? "en" : "ar";
+    var currentPath = "/" + Navigation.ToBaseRelativePath(Navigation.Uri);
+}
+
+<div class="shell">
+    <AuthorizeView>
+        <Authorized>
+            <NavMenu />
+        </Authorized>
+    </AuthorizeView>
+
+    <div class="main-area">
+        <header class="topbar">
+            <strong>@(isAr ? "نوريش مصر — لوحة الإدارة" : "Nourish Egypt — Admin Panel")</strong>
+            <div class="row-actions">
+                <a class="btn btn-outline" href="@($"/culture/set?culture={nextLang}&redirectUri={Uri.EscapeDataString(currentPath)}")">
+                    @(isAr ? "English" : "العربية")
+                </a>
+                <a class="btn btn-outline" href="/privacy-policy">
+                    @(isAr ? "سياسة الخصوصية" : "Privacy Policy")
+                </a>
+                <AuthorizeView>
+                    <Authorized>
+                        <form method="post" action="/auth/logout-post">
+                            <AntiforgeryToken />
+                            <button type="submit" class="btn btn-outline">
+                                @(isAr ? "تسجيل الخروج" : "Sign out")
+                            </button>
+                        </form>
+                    </Authorized>
+                </AuthorizeView>
+            </div>
+        </header>
+        <main class="content">
+            @Body
+        </main>
+    </div>
+</div>

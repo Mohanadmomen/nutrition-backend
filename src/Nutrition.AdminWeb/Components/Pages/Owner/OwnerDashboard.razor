@@ -1,0 +1,60 @@
+@page "/owner"
+@attribute [Authorize(Roles = UserRoles.RestaurantOwner)]
+@rendermode InteractiveServer
+@inject IRestaurantService RestaurantService
+@inject AuthenticationStateProvider AuthStateProvider
+
+@{
+    var isAr = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName != "en";
+}
+
+<h1 class="page-title">@(isAr ? "لوحة صاحب المطعم" : "Restaurant Owner Portal")</h1>
+
+@if (!string.IsNullOrEmpty(_error))
+{
+    <div class="alert-error">@_error</div>
+}
+else
+{
+    <div class="panel">
+        <h3 style="margin-top:0;">@(isAr ? "مطاعمي" : "My Restaurants") (@_restaurants.Count)</h3>
+        <table>
+            <thead>
+                <tr>
+                    <th>@(isAr ? "الاسم" : "Name")</th>
+                    <th>@(isAr ? "المنطقة" : "Area")</th>
+                    <th>@(isAr ? "الحالة" : "Approval")</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var r in _restaurants)
+                {
+                    <tr>
+                        <td>@r.NameEn / @r.NameAr</td>
+                        <td>@r.CityArea</td>
+                        <td><span class="badge">@r.ApprovalStatus</span></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private IReadOnlyList<RestaurantListItemDto> _restaurants = [];
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var state = await AuthStateProvider.GetAuthenticationStateAsync();
+            var ownerId = Guid.Parse(state.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            _restaurants = await RestaurantService.GetOwnerRestaurantsAsync(ownerId);
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+}

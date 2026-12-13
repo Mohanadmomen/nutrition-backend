@@ -1,0 +1,48 @@
+@page "/register/restaurant-owner"
+@attribute [AllowAnonymous]
+@rendermode InteractiveServer
+@inject IRestaurantService RestaurantService
+
+@{
+    var isAr = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName != "en";
+}
+
+<div class="auth-page">
+    <div class="panel">
+        <h1 class="page-title">@(isAr ? "تسجيل صاحب مطعم" : "Restaurant Owner Registration")</h1>
+        @if (!string.IsNullOrEmpty(_message))
+        {
+            <div class="@(_isError ? "alert-error" : "alert-success")">@_message</div>
+        }
+        <div style="display:flex;flex-direction:column;gap:12px;">
+            <input class="input" placeholder="@(isAr ? "الاسم الكامل" : "Full Name")" @bind="_fullName" />
+            <input class="input" type="email" placeholder="@(isAr ? "البريد الإلكتروني" : "Email")" @bind="_email" />
+            <input class="input" type="password" placeholder="@(isAr ? "كلمة المرور" : "Password")" @bind="_password" />
+            <input class="input" placeholder="@(isAr ? "اسم مسؤول التواصل" : "Business Contact Name")" @bind="_contact" />
+            <input class="input" placeholder="@(isAr ? "رقم الهاتف" : "Business Phone")" @bind="_phone" />
+            <button class="btn btn-primary" @onclick="RegisterAsync">@(isAr ? "إرسال الطلب" : "Submit Application")</button>
+        </div>
+    </div>
+</div>
+
+@code {
+    private string _fullName = "", _email = "", _password = "", _contact = "", _phone = "";
+    private string? _message;
+    private bool _isError;
+
+    private async Task RegisterAsync()
+    {
+        try
+        {
+            await RestaurantService.RegisterOwnerAsync(
+                new RegisterOwnerRequest(_fullName, _email, _password, _contact, _phone));
+            _isError = false;
+            _message = "Application submitted! An administrator will review your account.";
+        }
+        catch (Exception ex)
+        {
+            _isError = true;
+            _message = ex.Message;
+        }
+    }
+}

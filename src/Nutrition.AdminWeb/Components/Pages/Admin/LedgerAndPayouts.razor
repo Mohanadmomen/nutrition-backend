@@ -1,0 +1,115 @@
+@page "/admin/ledger"
+@attribute [Authorize(Roles = UserRoles.Admin)]
+@rendermode InteractiveServer
+@inject IAdminService AdminService
+@inject AuthenticationStateProvider AuthStateProvider
+
+@{
+    var isAr = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName != "en";
+}
+
+<h1 class="page-title">@(isAr ? "السجل المالي والتحويلات" : "Financial Ledger, Payouts & Refunds")</h1>
+
+@if (!string.IsNullOrEmpty(_message))
+{
+    <div class="@(_isError ? "alert-error" : "alert-success")">@_message</div>
+}
+
+<div class="panel">
+    <table>
+        <thead>
+            <tr>
+                <th>@(isAr ? "الحجز" : "Booking")</th>
+                <th>@(isAr ? "النوع" : "Entry Type")</th>
+                <th>@(isAr ? "المبلغ" : "Amount (EGP)")</th>
+                <th>@(isAr ? "الحالة" : "State")</th>
+                <th>@(isAr ? "التاريخ (القاهرة)" : "Date (Cairo)")</th>
+                <th>@(isAr ? "تنفيذ تحويل" : "Mark Paid")</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var row in _rows)
+            {
+                <tr>
+                    <td><code>@row.BookingReference</code><br /><small>@row.BookingStatus</small></td>
+                    <td>@row.EntryType</td>
+                    <td>@row.Amount.ToString("N2")</td>
+                    <td>
+                        @if (row.IsVoided)
+                        {
+                            <span class="badge badge-warn">Voided</span>
+                        }
+                        else if (!string.IsNullOrEmpty(row.ExternalTransferReference))
+                        {
+                            <code>@row.ExternalTransferReference</code>
+                        }
+                        else
+                        {
+                            <span class="badge">Active</span>
+                        }
+                    </td>
+                    <td>@CairoTimeHelper.ToCairoTime(row.CreatedAtUtc).ToString("yyyy-MM-dd HH:mm")</td>
+                    <td>
+                        @if (!row.IsVoided && (row.EntryType == "DoctorPayable" || row.EntryType == "RefundDue"))
+                        {
+                            <div class="row-actions">
+                                <input class="input" style="max-width:160px;" placeholder="@(isAr ? "مرجع التحويل" : "Transfer Ref")" @bind="_refs[row.Id]" />
+                                @if (row.EntryType == "DoctorPayable")
+                                {
+                                    <button class="btn btn-primary" @onclick="() => MarkPayoutPaidAsync(row.BookingId, row.Id)">@(isAr ? "تسوية للطبيب" : "Pay Doctor")</button>
+                                }
+                                else
+                                {
+                                    <button class="btn btn-primary" @onclick="() => MarkRefundPaidAsync(row.BookingId, row.Id)">@(isAr ? "تأكيد الاسترداد" : "Pay Refund")</button>
+                                }
+                            </div>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    private IReadOnlyList<AdminLedgerRowDto> _rows = [];
+    private readonly Dictionary<Guid, string> _refs = new();
+    private string? _message;
+    private bool _isError;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _rows = await AdminService.GetLedgerAsync();
+        foreach (var r in _rows) _refs.TryAdd(r.Id, string.Empty);
+    }
+
+    private async Task<Guid> GetAdminIdAsync()
+    {
+        var state = await AuthStateProvider.GetAuthenticationStateAsync();
+        return Guid.Parse(state.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+    }
+
+    private async Task MarkPayoutPaidAsync(Guid bookingId, Guid rowId)
+    {
+        try
+        {
+            await AdminService.MarkDoctorPayoutPaidAsync(await GetAdminIdAsync(), bookingId, new MarkTransferPaidRequest(_refs[rowId], null), null);
+            _isError = false; _message = "Doctor payout marked paid.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { _isError = true; _message = ex.Message; }
+    }
+
+    private async Task MarkRefundPaidAsync(Guid bookingId, Guid rowId)
+    {
+        try
+        {
+            await AdminService.MarkRefundPaidAsync(await GetAdminIdAsync(), bookingId, new MarkTransferPaidRequest(_refs[rowId], null), null);
+            _isError = false; _message = "Patient refund marked paid.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { _isError = true; _message = ex.Message; }
+    }
+}

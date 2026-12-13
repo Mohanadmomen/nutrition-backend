@@ -1,0 +1,117 @@
+@page "/admin/restaurants"
+@attribute [Authorize(Roles = UserRoles.Admin)]
+@rendermode InteractiveServer
+@inject IRestaurantService RestaurantService
+@inject AuthenticationStateProvider AuthStateProvider
+
+@{
+    var isAr = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName != "en";
+}
+
+<h1 class="page-title">@(isAr ? "إدارة المطاعم الصحية" : "Restaurants Manager & Approvals")</h1>
+
+@if (!string.IsNullOrEmpty(_message))
+{
+    <div class="@(_isError ? "alert-error" : "alert-success")">@_message</div>
+}
+
+<div class="panel">
+    <h3 style="margin-top:0;">@(isAr ? "إضافة مطعم جديد (معتمد تلقائياً)" : "Add Healthy Restaurant (Auto-Approved)")</h3>
+    <div class="row-actions" style="margin-bottom:8px;">
+        <input class="input" style="max-width:200px;" placeholder="Name (EN)" @bind="_nameEn" />
+        <input class="input" style="max-width:200px;" placeholder="الاسم (عربي)" @bind="_nameAr" />
+        <input class="input" style="max-width:160px;" placeholder="City/Area (e.g. Maadi)" @bind="_cityArea" />
+        <input class="input" style="max-width:220px;" placeholder="Address" @bind="_address" />
+        <input class="input" style="max-width:120px;" type="number" step="0.0001" placeholder="Lat" @bind="_lat" />
+        <input class="input" style="max-width:120px;" type="number" step="0.0001" placeholder="Lng" @bind="_lng" />
+        <button class="btn btn-primary" @onclick="CreateAsync">@(isAr ? "إضافة" : "Add")</button>
+    </div>
+</div>
+
+<div class="panel">
+    <table>
+        <thead>
+            <tr>
+                <th>@(isAr ? "المطعم" : "Restaurant")</th>
+                <th>@(isAr ? "المنطقة" : "City / Area")</th>
+                <th>@(isAr ? "الإحداثيات" : "Coordinates")</th>
+                <th>@(isAr ? "الحالة" : "Status")</th>
+                <th>@(isAr ? "إجراءات" : "Actions")</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var r in _restaurants)
+            {
+                <tr>
+                    <td><strong>@r.NameEn</strong><br /><small>@r.NameAr</small></td>
+                    <td>@r.CityArea<br /><small>@r.AddressLine</small></td>
+                    <td>@r.Latitude.ToString("F4"), @r.Longitude.ToString("F4")</td>
+                    <td><span class="badge">@r.ApprovalStatus</span></td>
+                    <td>
+                        <div class="row-actions">
+                            @if (r.ApprovalStatus != "Approved")
+                            {
+                                <button class="btn btn-primary" @onclick="() => ApproveAsync(r.Id)">@(isAr ? "اعتماد" : "Approve")</button>
+                            }
+                            <button class="btn btn-danger" @onclick="() => RejectAsync(r.Id)">@(isAr ? "رفض" : "Reject")</button>
+                        </div>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    private IReadOnlyList<RestaurantListItemDto> _restaurants = [];
+    private string _nameEn = "", _nameAr = "", _cityArea = "Maadi", _address = "";
+    private double _lat = 29.9602, _lng = 31.2569;
+    private string? _message;
+    private bool _isError;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+    private async Task LoadAsync() => _restaurants = await RestaurantService.GetAllRestaurantsForAdminAsync();
+
+    private async Task<Guid> GetAdminIdAsync()
+    {
+        var state = await AuthStateProvider.GetAuthenticationStateAsync();
+        return Guid.Parse(state.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+    }
+
+    private async Task CreateAsync()
+    {
+        try
+        {
+            await RestaurantService.CreateAdminRestaurantAsync(
+                await GetAdminIdAsync(),
+                new UpsertRestaurantRequest(_nameEn, _nameAr, null, null, _cityArea, _address, _lat, _lng, null),
+                null);
+            _isError = false; _message = "Restaurant added.";
+            _nameEn = _nameAr = _address = "";
+            await LoadAsync();
+        }
+        catch (Exception ex) { _isError = true; _message = ex.Message; }
+    }
+
+    private async Task ApproveAsync(Guid id)
+    {
+        try
+        {
+            await RestaurantService.ApproveRestaurantAsync(await GetAdminIdAsync(), id, null);
+            _isError = false; _message = "Restaurant approved.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { _isError = true; _message = ex.Message; }
+    }
+
+    private async Task RejectAsync(Guid id)
+    {
+        try
+        {
+            await RestaurantService.RejectRestaurantAsync(await GetAdminIdAsync(), id, "Does not meet healthy menu guidelines", null);
+            _isError = false; _message = "Restaurant rejected.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { _isError = true; _message = ex.Message; }
+    }
+}

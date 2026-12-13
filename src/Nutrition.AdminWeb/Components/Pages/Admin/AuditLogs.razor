@@ -1,0 +1,45 @@
+@page "/admin/audit-logs"
+@attribute [Authorize(Roles = UserRoles.Admin)]
+@rendermode InteractiveServer
+@inject IAdminService AdminService
+
+@{
+    var isAr = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName != "en";
+}
+
+<h1 class="page-title">@(isAr ? "سجل التدقيق الإداري" : "Admin Audit Logs")</h1>
+
+<div class="panel">
+    <table>
+        <thead>
+            <tr>
+                <th>@(isAr ? "التاريخ (القاهرة)" : "Time (Cairo)")</th>
+                <th>@(isAr ? "المسؤول" : "Admin")</th>
+                <th>@(isAr ? "الإجراء" : "Action")</th>
+                <th>@(isAr ? "الهدف" : "Target")</th>
+                <th>@(isAr ? "التفاصيل" : "Details")</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var log in _logs)
+            {
+                <tr>
+                    <td>@CairoTimeHelper.ToCairoTime(log.CreatedAtUtc).ToString("yyyy-MM-dd HH:mm:ss")</td>
+                    <td>@log.AdminName</td>
+                    <td><span class="badge">@log.Action</span></td>
+                    <td>@log.TargetEntityType<br /><small>@log.TargetEntityId</small></td>
+                    <td><code>@log.DetailsJson</code></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    private IReadOnlyList<AdminAuditLogDto> _logs = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _logs = await AdminService.GetAuditLogsAsync();
+    }
+}

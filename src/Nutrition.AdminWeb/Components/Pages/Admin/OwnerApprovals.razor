@@ -1,0 +1,93 @@
+@page "/admin/approvals/owners"
+@attribute [Authorize(Roles = UserRoles.Admin)]
+@rendermode InteractiveServer
+@inject IAdminService AdminService
+@inject AuthenticationStateProvider AuthStateProvider
+
+@{
+    var isAr = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName != "en";
+}
+
+<h1 class="page-title">@(isAr ? "اعتماد أصحاب المطاعم" : "Restaurant Owner Approvals")</h1>
+
+@if (!string.IsNullOrEmpty(_message))
+{
+    <div class="@(_isError ? "alert-error" : "alert-success")">@_message</div>
+}
+
+<div class="panel">
+    <table>
+        <thead>
+            <tr>
+                <th>@(isAr ? "الاسم" : "Name")</th>
+                <th>@(isAr ? "جهة الاتصال" : "Business Contact")</th>
+                <th>@(isAr ? "الحالة" : "Status")</th>
+                <th>@(isAr ? "إجراءات" : "Actions")</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var owner in _owners)
+            {
+                <tr>
+                    <td><strong>@owner.FullName</strong><br /><small>@owner.Email</small></td>
+                    <td>@owner.BusinessContactName (@owner.BusinessPhone)</td>
+                    <td><span class="badge">@owner.ApprovalStatus</span></td>
+                    <td>
+                        <div class="row-actions">
+                            @if (owner.ApprovalStatus != "Approved")
+                            {
+                                <button class="btn btn-primary" @onclick="() => ApproveAsync(owner.OwnerId)">@(isAr ? "اعتماد" : "Approve")</button>
+                            }
+                            <input class="input" style="max-width:180px;" placeholder="@(isAr ? "سبب الرفض" : "Rejection reason")" @bind="_rejectReasons[owner.OwnerId]" />
+                            <button class="btn btn-danger" @onclick="() => RejectAsync(owner.OwnerId)">@(isAr ? "رفض" : "Reject")</button>
+                        </div>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    private IReadOnlyList<AdminOwnerQueueItemDto> _owners = [];
+    private readonly Dictionary<Guid, string> _rejectReasons = new();
+    private string? _message;
+    private bool _isError;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _owners = await AdminService.GetOwnersQueueAsync();
+        foreach (var o in _owners)
+            _rejectReasons.TryAdd(o.OwnerId, string.Empty);
+    }
+
+    private async Task<Guid> GetAdminIdAsync()
+    {
+        var state = await AuthStateProvider.GetAuthenticationStateAsync();
+        return Guid.Parse(state.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+    }
+
+    private async Task ApproveAsync(Guid ownerId)
+    {
+        try
+        {
+            await AdminService.ApproveOwnerAsync(await GetAdminIdAsync(), ownerId, null);
+            _isError = false; _message = "Owner approved.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { _isError = true; _message = ex.Message; }
+    }
+
+    private async Task RejectAsync(Guid ownerId)
+    {
+        try
+        {
+            await AdminService.RejectOwnerAsync(await GetAdminIdAsync(), ownerId, _rejectReasons[ownerId], null);
+            _isError = false; _message = "Owner rejected.";
+            await LoadAsync();
+        }
+        catch (Exception ex) { _isError = true; _message = ex.Message; }
+    }
+}
