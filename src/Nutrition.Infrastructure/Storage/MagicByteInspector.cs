@@ -14,8 +14,8 @@ public static class MagicByteInspector
             return new MagicByteValidationResult(false, "", "", "File must have a valid extension.");
         }
 
-        var isLicense = category == FileCategory.DoctorLicense;
-        var allowedExtensions = isLicense
+        var isPdfAllowed = category is FileCategory.DoctorLicense or FileCategory.DietPlanPdf;
+        var allowedExtensions = isPdfAllowed
             ? new[] { ".pdf", ".jpg", ".jpeg", ".png" }
             : new[] { ".jpg", ".jpeg", ".png", ".webp" };
 

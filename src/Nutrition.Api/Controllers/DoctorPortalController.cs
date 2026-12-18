@@ -18,6 +18,7 @@ public sealed class DoctorPortalController : ControllerBase
     private readonly IDoctorProfileService _profileService;
     private readonly IDoctorSlotService _slotService;
     private readonly IDoctorBookingService _doctorBookingService;
+    private readonly IBookingWorkspaceService _workspaceService;
     private readonly ILedgerQueryService _ledgerQueryService;
     private readonly ICurrentUserService _currentUser;
 
@@ -25,12 +26,14 @@ public sealed class DoctorPortalController : ControllerBase
         IDoctorProfileService profileService,
         IDoctorSlotService slotService,
         IDoctorBookingService doctorBookingService,
+        IBookingWorkspaceService workspaceService,
         ILedgerQueryService ledgerQueryService,
         ICurrentUserService currentUser)
     {
         _profileService = profileService;
         _slotService = slotService;
         _doctorBookingService = doctorBookingService;
+        _workspaceService = workspaceService;
         _ledgerQueryService = ledgerQueryService;
         _currentUser = currentUser;
     }
@@ -190,5 +193,62 @@ public sealed class DoctorPortalController : ControllerBase
     {
         var summary = await _ledgerQueryService.GetDoctorEarningsAsync(_currentUser.UserId!.Value, cancellationToken);
         return Ok(summary);
+    }
+
+    [HttpGet("bookings/{bookingId:guid}/intake")]
+    [ProducesResponseType(typeof(PatientIntakeSummaryDto), StatusCodes.Status200OK)]
+    public async Task<ActionResult<PatientIntakeSummaryDto>> GetPatientIntake(
+        Guid bookingId,
+        CancellationToken cancellationToken)
+    {
+        var intake = await _workspaceService.GetPatientIntakeForBookingAsync(
+            _currentUser.UserId!.Value, bookingId, cancellationToken);
+        return Ok(intake);
+    }
+
+    [HttpGet("bookings/{bookingId:guid}/diet-plan")]
+    [ProducesResponseType(typeof(BookingDietPlanDto), StatusCodes.Status200OK)]
+    public async Task<ActionResult<BookingDietPlanDto?>> GetDietPlan(
+        Guid bookingId,
+        CancellationToken cancellationToken)
+    {
+        var plan = await _workspaceService.GetDietPlanAsync(
+            _currentUser.UserId!.Value, UserRoles.Doctor, bookingId, cancellationToken);
+        return Ok(plan);
+    }
+
+    [HttpPut("bookings/{bookingId:guid}/diet-plan")]
+    [ProducesResponseType(typeof(BookingDietPlanDto), StatusCodes.Status200OK)]
+    public async Task<ActionResult<BookingDietPlanDto>> UpsertDietPlan(
+        Guid bookingId,
+        [FromBody] UpsertDietPlanRequest request,
+        CancellationToken cancellationToken)
+    {
+        var plan = await _workspaceService.UpsertDietPlanAsync(
+            _currentUser.UserId!.Value, bookingId, request, null, null, cancellationToken);
+        return Ok(plan);
+    }
+
+    [HttpGet("bookings/{bookingId:guid}/messages")]
+    [ProducesResponseType(typeof(BookingMessagesResponseDto), StatusCodes.Status200OK)]
+    public async Task<ActionResult<BookingMessagesResponseDto>> GetMessages(
+        Guid bookingId,
+        CancellationToken cancellationToken)
+    {
+        var messages = await _workspaceService.GetMessagesAsync(
+            _currentUser.UserId!.Value, UserRoles.Doctor, bookingId, cancellationToken);
+        return Ok(messages);
+    }
+
+    [HttpPost("bookings/{bookingId:guid}/messages")]
+    [ProducesResponseType(typeof(BookingMessageDto), StatusCodes.Status201Created)]
+    public async Task<ActionResult<BookingMessageDto>> SendMessage(
+        Guid bookingId,
+        [FromBody] SendBookingMessageRequest request,
+        CancellationToken cancellationToken)
+    {
+        var created = await _workspaceService.SendMessageAsync(
+            _currentUser.UserId!.Value, UserRoles.Doctor, bookingId, request, cancellationToken);
+        return StatusCode(StatusCodes.Status201Created, created);
     }
 }

@@ -28,6 +28,16 @@ public sealed record UpsertOfferRequest(
     DateTime StartsAtUtc,
     DateTime EndsAtUtc);
 
+public sealed record RestaurantMenuItemDto(
+    Guid Id,
+    string NameEn,
+    string NameAr,
+    int Calories,
+    int ProteinG,
+    int CarbsG,
+    int FatG,
+    decimal PriceEgp);
+
 public sealed record RestaurantListItemDto(
     Guid Id,
     string NameEn,
@@ -41,7 +51,8 @@ public sealed record RestaurantListItemDto(
     string? ImageUrl,
     string ApprovalStatus,
     bool IsActive,
-    int ActiveOfferCount);
+    int ActiveOfferCount,
+    IReadOnlyList<RestaurantMenuItemDto>? MenuItems = null);
 
 public sealed record RestaurantOfferDto(
     Guid Id,
@@ -70,4 +81,5 @@ public sealed record RestaurantDetailDto(
     double Longitude,
     string? Phone,
     string? ImageUrl,
-    IReadOnlyList<RestaurantOfferDto> ActiveOffers);
+    IReadOnlyList<RestaurantOfferDto> ActiveOffers,
+    IReadOnlyList<RestaurantMenuItemDto>? MenuItems = null);

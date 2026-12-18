@@ -9,5 +9,8 @@ public class MealLog
     public MealType MealType { get; set; }
     public string Description { get; set; } = string.Empty;
     public int? EstimatedCalories { get; set; }
+    public int? ProteinG { get; set; }
+    public int? CarbsG { get; set; }
+    public int? FatG { get; set; }
     public DateTime LoggedAtUtc { get; set; }
 }

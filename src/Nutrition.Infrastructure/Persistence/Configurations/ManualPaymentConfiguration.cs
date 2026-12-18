@@ -36,12 +36,9 @@ public sealed class ManualPaymentConfiguration : IEntityTypeConfiguration<Manual
             .IsUnique()
             .HasDatabaseName("UX_ManualPayments_BookingId");
 
-        // Blocks reusing a reference number while Pending (0) or Approved (1).
-        // Rejected (2) payments release the reference so genuine patients can resubmit.
+        // Non-unique lookup index so patients can reuse their sender wallet/InstaPay number across bookings.
         builder.HasIndex(x => x.ReferenceNumber)
-            .IsUnique()
-            .HasFilter("[ReferenceNumber] IS NOT NULL AND [ReviewStatus] IN (0, 1)")
-            .HasDatabaseName("UX_ManualPayments_ReferenceNumber");
+            .HasDatabaseName("IX_ManualPayments_ReferenceNumber");
 
         builder.HasOne<Booking>()
             .WithOne()

@@ -16,17 +16,20 @@ namespace Nutrition.Api.Controllers;
 public sealed class BookingsController : ControllerBase
 {
     private readonly IBookingService _bookingService;
+    private readonly IBookingWorkspaceService _workspaceService;
     private readonly IManualPaymentService _paymentService;
     private readonly IReviewService _reviewService;
     private readonly ICurrentUserService _currentUser;
 
     public BookingsController(
         IBookingService bookingService,
+        IBookingWorkspaceService workspaceService,
         IManualPaymentService paymentService,
         IReviewService reviewService,
         ICurrentUserService currentUser)
     {
         _bookingService = bookingService;
+        _workspaceService = workspaceService;
         _paymentService = paymentService;
         _reviewService = reviewService;
         _currentUser = currentUser;
@@ -124,6 +127,36 @@ public sealed class BookingsController : ControllerBase
             request,
             cancellationToken);
         return StatusCode(StatusCodes.Status201Created, review);
+    }
+
+    [HttpGet("{bookingId:guid}/diet-plan")]
+    [ProducesResponseType(typeof(BookingDietPlanDto), StatusCodes.Status200OK)]
+    public async Task<ActionResult<BookingDietPlanDto?>> GetDietPlan(Guid bookingId, CancellationToken cancellationToken)
+    {
+        var plan = await _workspaceService.GetDietPlanAsync(
+            _currentUser.UserId!.Value, UserRoles.Patient, bookingId, cancellationToken);
+        return Ok(plan);
+    }
+
+    [HttpGet("{bookingId:guid}/messages")]
+    [ProducesResponseType(typeof(BookingMessagesResponseDto), StatusCodes.Status200OK)]
+    public async Task<ActionResult<BookingMessagesResponseDto>> GetMessages(Guid bookingId, CancellationToken cancellationToken)
+    {
+        var messages = await _workspaceService.GetMessagesAsync(
+            _currentUser.UserId!.Value, UserRoles.Patient, bookingId, cancellationToken);
+        return Ok(messages);
+    }
+
+    [HttpPost("{bookingId:guid}/messages")]
+    [ProducesResponseType(typeof(BookingMessageDto), StatusCodes.Status201Created)]
+    public async Task<ActionResult<BookingMessageDto>> SendMessage(
+        Guid bookingId,
+        [FromBody] SendBookingMessageRequest request,
+        CancellationToken cancellationToken)
+    {
+        var created = await _workspaceService.SendMessageAsync(
+            _currentUser.UserId!.Value, UserRoles.Patient, bookingId, request, cancellationToken);
+        return StatusCode(StatusCodes.Status201Created, created);
     }
 }
 

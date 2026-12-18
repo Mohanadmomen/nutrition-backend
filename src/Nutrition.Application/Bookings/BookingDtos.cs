@@ -20,7 +20,8 @@ public sealed record ManualPaymentSummaryDto(
     decimal SubmittedAmount,
     string ReviewStatus,
     string? RejectionReason,
-    DateTime SubmittedAtUtc);
+    DateTime SubmittedAtUtc,
+    string? ScreenshotUrl = null);
 
 public sealed record BookingListItemDto(
     Guid Id,
@@ -90,3 +91,47 @@ public sealed record DoctorEarningsSummaryDto(
     decimal NetOwedEgp,
     decimal TotalPaidOutEgp,
     IReadOnlyList<DoctorLedgerItemDto> Items);
+
+public sealed record BookingDietPlanDto(
+    Guid Id,
+    Guid BookingId,
+    string Title,
+    int DailyCalorieTarget,
+    int ProteinTargetG,
+    int WaterTargetMl,
+    string? Notes,
+    string? PdfUrl,
+    DateTime UpdatedAtUtc);
+
+public sealed record UpsertDietPlanRequest(
+    string Title,
+    int DailyCalorieTarget,
+    int ProteinTargetG,
+    int WaterTargetMl,
+    string? Notes);
+
+public sealed record PatientIntakeSummaryDto(
+    string PatientName,
+    decimal? HeightCm,
+    decimal? CurrentWeightKg,
+    decimal? TargetWeightKg,
+    int DailyCalorieTarget,
+    string? GoalSummary,
+    string? Allergies,
+    string? MedicalNotes);
+
+public sealed record BookingMessageDto(
+    Guid Id,
+    Guid BookingId,
+    Guid SenderUserId,
+    string SenderRole,
+    string SenderName,
+    string Body,
+    DateTime CreatedAtUtc);
+
+public sealed record BookingMessagesResponseDto(
+    bool CanSend,
+    int DaysRemaining,
+    IReadOnlyList<BookingMessageDto> Messages);
+
+public sealed record SendBookingMessageRequest(string Body);

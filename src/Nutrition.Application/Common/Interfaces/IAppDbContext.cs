@@ -22,6 +22,11 @@ public interface IAppDbContext
     DbSet<WaterGoal> WaterGoals { get; }
     DbSet<WaterLog> WaterLogs { get; }
     DbSet<MealLog> MealLogs { get; }
+    DbSet<PatientHealthProfile> PatientHealthProfiles { get; }
+    DbSet<BookingDietPlan> BookingDietPlans { get; }
+    DbSet<BookingMessage> BookingMessages { get; }
+    DbSet<RestaurantMenuItem> RestaurantMenuItems { get; }
+    DbSet<PatientFavoriteDoctor> PatientFavoriteDoctors { get; }
     DbSet<DevicePushToken> DevicePushTokens { get; }
     DbSet<NotificationLog> NotificationLogs { get; }
 

@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Nutrition.Application.Common.Interfaces;
 using Nutrition.Application.Common.Models;
+using Nutrition.Domain.Entities;
 using Nutrition.Domain.Enums;
 using Nutrition.Domain.Exceptions;
 
@@ -20,6 +21,15 @@ public interface IDoctorDirectoryService
         Guid doctorId,
         DateTime? fromUtc,
         DateTime? toUtc,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<Guid>> GetFavoriteDoctorIdsAsync(
+        Guid patientId,
+        CancellationToken cancellationToken = default);
+
+    Task<bool> ToggleFavoriteDoctorAsync(
+        Guid patientId,
+        Guid doctorId,
         CancellationToken cancellationToken = default);
 }
 
@@ -194,5 +204,50 @@ public sealed class DoctorDirectoryService : IDoctorDirectoryService
                 s.EndAtUtc,
                 s.IsCancelledByDoctor))
             .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Guid>> GetFavoriteDoctorIdsAsync(
+        Guid patientId,
+        CancellationToken cancellationToken = default)
+    {
+        return await _db.PatientFavoriteDoctors
+            .AsNoTracking()
+            .Where(f => f.PatientId == patientId)
+            .OrderByDescending(f => f.CreatedAtUtc)
+            .Select(f => f.DoctorId)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<bool> ToggleFavoriteDoctorAsync(
+        Guid patientId,
+        Guid doctorId,
+        CancellationToken cancellationToken = default)
+    {
+        var existing = await _db.PatientFavoriteDoctors
+            .FirstOrDefaultAsync(f => f.PatientId == patientId && f.DoctorId == doctorId, cancellationToken);
+
+        if (existing is not null)
+        {
+            _db.PatientFavoriteDoctors.Remove(existing);
+            await _db.SaveChangesAsync(cancellationToken);
+            return false;
+        }
+
+        var doctorExists = await _db.DoctorProfiles
+            .AsNoTracking()
+            .AnyAsync(d => d.UserId == doctorId && d.ApprovalStatus == ApprovalStatus.Approved, cancellationToken);
+        if (!doctorExists)
+        {
+            throw DomainException.NotFound("doctor-not-found", "Doctor profile was not found.");
+        }
+
+        _db.PatientFavoriteDoctors.Add(new PatientFavoriteDoctor
+        {
+            PatientId = patientId,
+            DoctorId = doctorId,
+            CreatedAtUtc = _clock.UtcNow
+        });
+        await _db.SaveChangesAsync(cancellationToken);
+        return true;
     }
 }

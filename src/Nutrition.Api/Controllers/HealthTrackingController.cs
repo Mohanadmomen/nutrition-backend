@@ -85,4 +85,12 @@ public sealed class HealthTrackingController : ControllerBase
         await _healthService.DeleteMealLogAsync(_currentUser.UserId!.Value, id, ct);
         return NoContent();
     }
+
+    [HttpGet("profile")]
+    public Task<PatientHealthProfileDto> GetProfile(CancellationToken ct) =>
+        _healthService.GetProfileAsync(_currentUser.UserId!.Value, ct);
+
+    [HttpPut("profile")]
+    public Task<PatientHealthProfileDto> UpdateProfile([FromBody] UpdatePatientHealthProfileRequest request, CancellationToken ct) =>
+        _healthService.UpdateProfileAsync(_currentUser.UserId!.Value, request, ct);
 }

@@ -142,10 +142,23 @@ public sealed class RestaurantService : IRestaurantService
             .GroupBy(o => o.RestaurantId)
             .ToDictionaryAsync(g => g.Key, g => g.Count(), cancellationToken);
 
+        var menuItems = await _db.RestaurantMenuItems
+            .AsNoTracking()
+            .Where(m => ids.Contains(m.RestaurantId) && m.IsActive)
+            .OrderBy(m => m.NameEn)
+            .ToListAsync(cancellationToken);
+
+        var menusByRest = menuItems
+            .GroupBy(m => m.RestaurantId)
+            .ToDictionary(
+                g => g.Key,
+                g => (IReadOnlyList<RestaurantMenuItemDto>)g.Take(3).Select(MapMenuItem).ToList());
+
         var items = pageRows.Select(x => MapListItem(
             x.Restaurant,
             x.Distance,
-            offerCounts.GetValueOrDefault(x.Restaurant.Id, 0))).ToList();
+            offerCounts.GetValueOrDefault(x.Restaurant.Id, 0),
+            menusByRest.GetValueOrDefault(x.Restaurant.Id, []))).ToList();
 
         return new PagedResult<RestaurantListItemDto>(items, safePage, safeSize, totalCount, safePage * safeSize < totalCount);
     }
@@ -168,6 +181,13 @@ public sealed class RestaurantService : IRestaurantService
             .OrderBy(o => o.EndsAtUtc)
             .ToListAsync(cancellationToken);
 
+        var menus = await _db.RestaurantMenuItems
+            .AsNoTracking()
+            .Where(m => m.RestaurantId == r.Id && m.IsActive)
+            .OrderBy(m => m.NameEn)
+            .Select(m => new RestaurantMenuItemDto(m.Id, m.NameEn, m.NameAr, m.Calories, m.ProteinG, m.CarbsG, m.FatG, m.PriceEgp))
+            .ToListAsync(cancellationToken);
+
         return new RestaurantDetailDto(
             r.Id,
             r.NameEn,
@@ -180,7 +200,8 @@ public sealed class RestaurantService : IRestaurantService
             r.Location.X,
             r.Phone,
             r.ImageFileId.HasValue ? $"/api/v1/files/{r.ImageFileId.Value}" : null,
-            offers.Select(o => MapOffer(o, r.NameEn, r.NameAr)).ToList());
+            offers.Select(o => MapOffer(o, r.NameEn, r.NameAr)).ToList(),
+            menus);
     }
 
     public async Task<IReadOnlyList<RestaurantOfferDto>> GetActiveOffersAsync(
@@ -618,7 +639,11 @@ public sealed class RestaurantService : IRestaurantService
     private static Point CreatePoint(double latitude, double longitude) =>
         new(longitude, latitude) { SRID = 4326 };
 
-    private static RestaurantListItemDto MapListItem(Restaurant r, double? distanceMeters, int activeOffers) =>
+    private static RestaurantListItemDto MapListItem(
+        Restaurant r,
+        double? distanceMeters,
+        int activeOffers,
+        IReadOnlyList<RestaurantMenuItemDto>? menuItems = null) =>
         new(
             r.Id,
             r.NameEn,
@@ -632,7 +657,11 @@ public sealed class RestaurantService : IRestaurantService
             r.ImageFileId.HasValue ? $"/api/v1/files/{r.ImageFileId.Value}" : null,
             r.ApprovalStatus.ToString(),
             r.IsActive,
-            activeOffers);
+            activeOffers,
+            menuItems);
+
+    private static RestaurantMenuItemDto MapMenuItem(RestaurantMenuItem m) =>
+        new(m.Id, m.NameEn, m.NameAr, m.Calories, m.ProteinG, m.CarbsG, m.FatG, m.PriceEgp);
 
     private static RestaurantOfferDto MapOffer(RestaurantOffer o, string restEn, string restAr) =>
         new(

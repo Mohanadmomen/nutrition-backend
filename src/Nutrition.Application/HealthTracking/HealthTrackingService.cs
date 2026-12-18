@@ -24,6 +24,9 @@ public interface IHealthTrackingService
     Task<IReadOnlyList<MealLogDto>> GetMealLogsAsync(Guid patientId, DateOnly? cairoDate = null, CancellationToken cancellationToken = default);
     Task<MealLogDto> AddMealLogAsync(Guid patientId, LogMealRequest request, CancellationToken cancellationToken = default);
     Task DeleteMealLogAsync(Guid patientId, Guid id, CancellationToken cancellationToken = default);
+
+    Task<PatientHealthProfileDto> GetProfileAsync(Guid patientId, CancellationToken cancellationToken = default);
+    Task<PatientHealthProfileDto> UpdateProfileAsync(Guid patientId, UpdatePatientHealthProfileRequest request, CancellationToken cancellationToken = default);
 }
 
 public sealed class HealthTrackingService : IHealthTrackingService
@@ -36,6 +39,7 @@ public sealed class HealthTrackingService : IHealthTrackingService
     private readonly IValidator<UpdateWaterGoalRequest> _waterGoalValidator;
     private readonly IValidator<LogWaterRequest> _waterLogValidator;
     private readonly IValidator<LogMealRequest> _mealValidator;
+    private readonly IValidator<UpdatePatientHealthProfileRequest> _profileValidator;
 
     public HealthTrackingService(
         IAppDbContext db,
@@ -43,7 +47,8 @@ public sealed class HealthTrackingService : IHealthTrackingService
         IValidator<LogWeightRequest> weightValidator,
         IValidator<UpdateWaterGoalRequest> waterGoalValidator,
         IValidator<LogWaterRequest> waterLogValidator,
-        IValidator<LogMealRequest> mealValidator)
+        IValidator<LogMealRequest> mealValidator,
+        IValidator<UpdatePatientHealthProfileRequest> profileValidator)
     {
         _db = db;
         _clock = clock;
@@ -51,6 +56,7 @@ public sealed class HealthTrackingService : IHealthTrackingService
         _waterGoalValidator = waterGoalValidator;
         _waterLogValidator = waterLogValidator;
         _mealValidator = mealValidator;
+        _profileValidator = profileValidator;
     }
 
     public async Task<HealthSummaryDto> GetTodaySummaryAsync(Guid patientId, CancellationToken cancellationToken = default)
@@ -63,6 +69,15 @@ public sealed class HealthTrackingService : IHealthTrackingService
             .Select(w => new { w.WeightKg, w.LoggedAtUtc })
             .FirstOrDefaultAsync(cancellationToken);
 
+        var earliestWeight = await _db.WeightLogs.AsNoTracking()
+            .Where(w => w.PatientId == patientId)
+            .OrderBy(w => w.LoggedAtUtc)
+            .Select(w => (decimal?)w.WeightKg)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        var profile = await _db.PatientHealthProfiles.AsNoTracking()
+            .FirstOrDefaultAsync(p => p.PatientId == patientId, cancellationToken);
+
         var goal = await _db.WaterGoals.AsNoTracking()
             .FirstOrDefaultAsync(g => g.PatientId == patientId, cancellationToken);
 
@@ -72,7 +87,7 @@ public sealed class HealthTrackingService : IHealthTrackingService
 
         var todayMeals = await _db.MealLogs.AsNoTracking()
             .Where(m => m.PatientId == patientId && m.LoggedAtUtc >= dayStartUtc && m.LoggedAtUtc < dayEndUtc)
-            .Select(m => m.EstimatedCalories)
+            .Select(m => new { m.EstimatedCalories, m.ProteinG, m.CarbsG, m.FatG })
             .ToListAsync(cancellationToken);
 
         return new HealthSummaryDto(
@@ -81,7 +96,16 @@ public sealed class HealthTrackingService : IHealthTrackingService
             todayWater,
             goal?.DailyTargetMl ?? 2500,
             todayMeals.Count,
-            todayMeals.Sum(c => c ?? 0));
+            todayMeals.Sum(c => c.EstimatedCalories ?? 0),
+            profile?.StartingWeightKg ?? earliestWeight,
+            profile?.TargetWeightKg,
+            profile?.DailyCalorieTarget ?? 1950,
+            todayMeals.Sum(c => c.ProteinG ?? 0),
+            profile?.ProteinTargetG ?? 140,
+            todayMeals.Sum(c => c.CarbsG ?? 0),
+            profile?.CarbsTargetG ?? 200,
+            todayMeals.Sum(c => c.FatG ?? 0),
+            profile?.FatTargetG ?? 60);
     }
 
     public async Task<IReadOnlyList<WeightLogDto>> GetWeightLogsAsync(
@@ -245,7 +269,7 @@ public sealed class HealthTrackingService : IHealthTrackingService
         return await _db.MealLogs.AsNoTracking()
             .Where(m => m.PatientId == patientId && m.LoggedAtUtc >= startUtc && m.LoggedAtUtc < endUtc)
             .OrderByDescending(m => m.LoggedAtUtc)
-            .Select(m => new MealLogDto(m.Id, m.MealType.ToString(), m.Description, m.EstimatedCalories, m.LoggedAtUtc))
+            .Select(m => new MealLogDto(m.Id, m.MealType.ToString(), m.Description, m.EstimatedCalories, m.LoggedAtUtc, m.ProteinG, m.CarbsG, m.FatG))
             .ToListAsync(cancellationToken);
     }
 
@@ -263,6 +287,9 @@ public sealed class HealthTrackingService : IHealthTrackingService
             MealType = Enum.Parse<MealType>(request.MealType, ignoreCase: true),
             Description = request.Description.Trim(),
             EstimatedCalories = request.EstimatedCalories,
+            ProteinG = request.ProteinG,
+            CarbsG = request.CarbsG,
+            FatG = request.FatG,
             LoggedAtUtc = request.LoggedAtUtc.HasValue
                 ? DateTime.SpecifyKind(request.LoggedAtUtc.Value, DateTimeKind.Utc)
                 : _clock.UtcNow
@@ -270,7 +297,7 @@ public sealed class HealthTrackingService : IHealthTrackingService
 
         _db.MealLogs.Add(entity);
         await _db.SaveChangesAsync(cancellationToken);
-        return new MealLogDto(entity.Id, entity.MealType.ToString(), entity.Description, entity.EstimatedCalories, entity.LoggedAtUtc);
+        return new MealLogDto(entity.Id, entity.MealType.ToString(), entity.Description, entity.EstimatedCalories, entity.LoggedAtUtc, entity.ProteinG, entity.CarbsG, entity.FatG);
     }
 
     public async Task DeleteMealLogAsync(Guid patientId, Guid id, CancellationToken cancellationToken = default)
@@ -281,6 +308,85 @@ public sealed class HealthTrackingService : IHealthTrackingService
 
         _db.MealLogs.Remove(entity);
         await _db.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<PatientHealthProfileDto> GetProfileAsync(Guid patientId, CancellationToken cancellationToken = default)
+    {
+        var p = await _db.PatientHealthProfiles.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.PatientId == patientId, cancellationToken);
+
+        return p is null
+            ? new PatientHealthProfileDto(null, null, null, 1950, 140, 200, 60, null, null, null)
+            : new PatientHealthProfileDto(
+                p.HeightCm,
+                p.StartingWeightKg,
+                p.TargetWeightKg,
+                p.DailyCalorieTarget,
+                p.ProteinTargetG,
+                p.CarbsTargetG,
+                p.FatTargetG,
+                p.GoalSummary,
+                p.Allergies,
+                p.MedicalNotes);
+    }
+
+    public async Task<PatientHealthProfileDto> UpdateProfileAsync(
+        Guid patientId,
+        UpdatePatientHealthProfileRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        await ValidateOrThrowAsync(_profileValidator, request, cancellationToken);
+
+        var now = _clock.UtcNow;
+        var entity = await _db.PatientHealthProfiles
+            .FirstOrDefaultAsync(x => x.PatientId == patientId, cancellationToken);
+
+        if (entity is null)
+        {
+            entity = new PatientHealthProfile
+            {
+                PatientId = patientId,
+                HeightCm = request.HeightCm,
+                StartingWeightKg = request.StartingWeightKg,
+                TargetWeightKg = request.TargetWeightKg,
+                DailyCalorieTarget = request.DailyCalorieTarget,
+                ProteinTargetG = request.ProteinTargetG,
+                CarbsTargetG = request.CarbsTargetG,
+                FatTargetG = request.FatTargetG,
+                GoalSummary = string.IsNullOrWhiteSpace(request.GoalSummary) ? null : request.GoalSummary.Trim(),
+                Allergies = string.IsNullOrWhiteSpace(request.Allergies) ? null : request.Allergies.Trim(),
+                MedicalNotes = string.IsNullOrWhiteSpace(request.MedicalNotes) ? null : request.MedicalNotes.Trim(),
+                UpdatedAtUtc = now
+            };
+            _db.PatientHealthProfiles.Add(entity);
+        }
+        else
+        {
+            entity.HeightCm = request.HeightCm;
+            entity.StartingWeightKg = request.StartingWeightKg;
+            entity.TargetWeightKg = request.TargetWeightKg;
+            entity.DailyCalorieTarget = request.DailyCalorieTarget;
+            entity.ProteinTargetG = request.ProteinTargetG;
+            entity.CarbsTargetG = request.CarbsTargetG;
+            entity.FatTargetG = request.FatTargetG;
+            entity.GoalSummary = string.IsNullOrWhiteSpace(request.GoalSummary) ? null : request.GoalSummary.Trim();
+            entity.Allergies = string.IsNullOrWhiteSpace(request.Allergies) ? null : request.Allergies.Trim();
+            entity.MedicalNotes = string.IsNullOrWhiteSpace(request.MedicalNotes) ? null : request.MedicalNotes.Trim();
+            entity.UpdatedAtUtc = now;
+        }
+
+        await _db.SaveChangesAsync(cancellationToken);
+        return new PatientHealthProfileDto(
+            entity.HeightCm,
+            entity.StartingWeightKg,
+            entity.TargetWeightKg,
+            entity.DailyCalorieTarget,
+            entity.ProteinTargetG,
+            entity.CarbsTargetG,
+            entity.FatTargetG,
+            entity.GoalSummary,
+            entity.Allergies,
+            entity.MedicalNotes);
     }
 
     private static (DateTime StartUtc, DateTime EndUtc) GetCairoDayBoundsUtc(DateTime utcNow, DateOnly? cairoDate)

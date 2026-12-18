@@ -61,7 +61,7 @@ public sealed class SubmitManualPaymentRequestValidator : AbstractValidator<Subm
             .WithMessage("Payment method must be InstaPay or VodafoneCash.");
 
         RuleFor(x => x.ReferenceNumber)
-            .NotEmpty().WithMessage("Transaction reference number is required.")
+            .NotEmpty().WithMessage("Sender phone or account number is required.")
             .MinimumLength(4).MaximumLength(100);
 
         RuleFor(x => x.SubmittedAmount)

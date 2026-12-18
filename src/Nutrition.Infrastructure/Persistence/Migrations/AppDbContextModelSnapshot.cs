@@ -292,6 +292,96 @@ namespace Nutrition.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Nutrition.Domain.Entities.BookingDietPlan", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BookingId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2(7)");
+
+                    b.Property<int>("DailyCalorieTarget")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("DoctorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Notes")
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<Guid>("PatientId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("PdfFileId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("ProteinTargetG")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2(7)");
+
+                    b.Property<int>("WaterTargetMl")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(2500);
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BookingId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_BookingDietPlans_Booking");
+
+                    b.HasIndex("PdfFileId");
+
+                    b.ToTable("BookingDietPlans", (string)null);
+                });
+
+            modelBuilder.Entity("Nutrition.Domain.Entities.BookingMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<Guid>("BookingId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2(7)");
+
+                    b.Property<string>("SenderName")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("SenderRole")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<Guid>("SenderUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SenderUserId");
+
+                    b.HasIndex("BookingId", "CreatedAtUtc")
+                        .HasDatabaseName("IX_BookingMessages_Booking_Created");
+
+                    b.ToTable("BookingMessages", (string)null);
+                });
+
             modelBuilder.Entity("Nutrition.Domain.Entities.DevicePushToken", b =>
                 {
                     b.Property<Guid>("Id")
@@ -614,9 +704,7 @@ namespace Nutrition.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("UX_ManualPayments_BookingId");
 
                     b.HasIndex("ReferenceNumber")
-                        .IsUnique()
-                        .HasDatabaseName("UX_ManualPayments_ReferenceNumber")
-                        .HasFilter("[ReferenceNumber] IS NOT NULL AND [ReviewStatus] IN (0, 1)");
+                        .HasDatabaseName("IX_ManualPayments_ReferenceNumber");
 
                     b.HasIndex("ReviewedByAdminId");
 
@@ -638,11 +726,17 @@ namespace Nutrition.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int?>("CarbsG")
+                        .HasColumnType("int");
+
                     b.Property<string>("Description")
                         .IsRequired()
                         .HasColumnType("nvarchar(500)");
 
                     b.Property<int?>("EstimatedCalories")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("FatG")
                         .HasColumnType("int");
 
                     b.Property<DateTime>("LoggedAtUtc")
@@ -653,6 +747,9 @@ namespace Nutrition.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid>("PatientId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("ProteinG")
+                        .HasColumnType("int");
 
                     b.HasKey("Id");
 
@@ -713,6 +810,75 @@ namespace Nutrition.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("IX_NotificationLogs_User");
 
                     b.ToTable("NotificationLogs", (string)null);
+                });
+
+            modelBuilder.Entity("Nutrition.Domain.Entities.PatientFavoriteDoctor", b =>
+                {
+                    b.Property<Guid>("PatientId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("DoctorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2(7)");
+
+                    b.HasKey("PatientId", "DoctorId");
+
+                    b.HasIndex("DoctorId");
+
+                    b.ToTable("PatientFavoriteDoctors", (string)null);
+                });
+
+            modelBuilder.Entity("Nutrition.Domain.Entities.PatientHealthProfile", b =>
+                {
+                    b.Property<Guid>("PatientId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Allergies")
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("CarbsTargetG")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(200);
+
+                    b.Property<int>("DailyCalorieTarget")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1950);
+
+                    b.Property<int>("FatTargetG")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(60);
+
+                    b.Property<string>("GoalSummary")
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<decimal?>("HeightCm")
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<string>("MedicalNotes")
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int>("ProteinTargetG")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(140);
+
+                    b.Property<decimal?>("StartingWeightKg")
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<decimal?>("TargetWeightKg")
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2(7)");
+
+                    b.HasKey("PatientId");
+
+                    b.ToTable("PatientHealthProfiles", (string)null);
                 });
 
             modelBuilder.Entity("Nutrition.Domain.Entities.RefreshToken", b =>
@@ -833,6 +999,51 @@ namespace Nutrition.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_Restaurants_ApprovalStatus", "[ApprovalStatus] IN (0, 1, 2)");
                         });
+                });
+
+            modelBuilder.Entity("Nutrition.Domain.Entities.RestaurantMenuItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Calories")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CarbsG")
+                        .HasColumnType("int");
+
+                    b.Property<int>("FatG")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<string>("NameAr")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("NameEn")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<decimal>("PriceEgp")
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<int>("ProteinG")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RestaurantId", "IsActive")
+                        .HasDatabaseName("IX_RestaurantMenuItems_Restaurant");
+
+                    b.ToTable("RestaurantMenuItems", (string)null);
                 });
 
             modelBuilder.Entity("Nutrition.Domain.Entities.RestaurantOffer", b =>
@@ -1329,6 +1540,35 @@ namespace Nutrition.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Nutrition.Domain.Entities.BookingDietPlan", b =>
+                {
+                    b.HasOne("Nutrition.Domain.Entities.Booking", null)
+                        .WithMany()
+                        .HasForeignKey("BookingId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("Nutrition.Domain.Entities.StoredFile", null)
+                        .WithMany()
+                        .HasForeignKey("PdfFileId")
+                        .OnDelete(DeleteBehavior.NoAction);
+                });
+
+            modelBuilder.Entity("Nutrition.Domain.Entities.BookingMessage", b =>
+                {
+                    b.HasOne("Nutrition.Domain.Entities.Booking", null)
+                        .WithMany()
+                        .HasForeignKey("BookingId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("Nutrition.Infrastructure.Identity.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("SenderUserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Nutrition.Domain.Entities.DevicePushToken", b =>
                 {
                     b.HasOne("Nutrition.Infrastructure.Identity.AppUser", null)
@@ -1461,6 +1701,30 @@ namespace Nutrition.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Nutrition.Domain.Entities.PatientFavoriteDoctor", b =>
+                {
+                    b.HasOne("Nutrition.Domain.Entities.DoctorProfile", null)
+                        .WithMany()
+                        .HasForeignKey("DoctorId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("Nutrition.Infrastructure.Identity.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("PatientId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Nutrition.Domain.Entities.PatientHealthProfile", b =>
+                {
+                    b.HasOne("Nutrition.Infrastructure.Identity.AppUser", null)
+                        .WithOne()
+                        .HasForeignKey("Nutrition.Domain.Entities.PatientHealthProfile", "PatientId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Nutrition.Domain.Entities.RefreshToken", b =>
                 {
                     b.HasOne("Nutrition.Infrastructure.Identity.AppUser", null)
@@ -1486,6 +1750,15 @@ namespace Nutrition.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("OwnerUserId")
                         .OnDelete(DeleteBehavior.NoAction);
+                });
+
+            modelBuilder.Entity("Nutrition.Domain.Entities.RestaurantMenuItem", b =>
+                {
+                    b.HasOne("Nutrition.Domain.Entities.Restaurant", null)
+                        .WithMany()
+                        .HasForeignKey("RestaurantId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Nutrition.Domain.Entities.RestaurantOffer", b =>

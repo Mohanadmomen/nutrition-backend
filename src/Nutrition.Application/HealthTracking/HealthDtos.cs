@@ -22,9 +22,48 @@ public sealed record LogWaterRequest(int AmountMl, DateTime? LoggedAtUtc);
 
 public sealed record WaterLogDto(Guid Id, int AmountMl, DateTime LoggedAtUtc);
 
-public sealed record LogMealRequest(string MealType, string Description, int? EstimatedCalories, DateTime? LoggedAtUtc);
+public sealed record LogMealRequest(
+    string MealType,
+    string Description,
+    int? EstimatedCalories,
+    DateTime? LoggedAtUtc,
+    int? ProteinG = null,
+    int? CarbsG = null,
+    int? FatG = null);
 
-public sealed record MealLogDto(Guid Id, string MealType, string Description, int? EstimatedCalories, DateTime LoggedAtUtc);
+public sealed record MealLogDto(
+    Guid Id,
+    string MealType,
+    string Description,
+    int? EstimatedCalories,
+    DateTime LoggedAtUtc,
+    int? ProteinG = null,
+    int? CarbsG = null,
+    int? FatG = null);
+
+public sealed record PatientHealthProfileDto(
+    decimal? HeightCm,
+    decimal? StartingWeightKg,
+    decimal? TargetWeightKg,
+    int DailyCalorieTarget,
+    int ProteinTargetG,
+    int CarbsTargetG,
+    int FatTargetG,
+    string? GoalSummary,
+    string? Allergies,
+    string? MedicalNotes);
+
+public sealed record UpdatePatientHealthProfileRequest(
+    decimal? HeightCm,
+    decimal? StartingWeightKg,
+    decimal? TargetWeightKg,
+    int DailyCalorieTarget,
+    int ProteinTargetG,
+    int CarbsTargetG,
+    int FatTargetG,
+    string? GoalSummary,
+    string? Allergies,
+    string? MedicalNotes);
 
 public sealed record HealthSummaryDto(
     decimal? LatestWeightKg,
@@ -32,4 +71,13 @@ public sealed record HealthSummaryDto(
     int TodayWaterMl,
     int DailyWaterTargetMl,
     int TodayMealCount,
-    int TodayEstimatedCalories);
+    int TodayEstimatedCalories,
+    decimal? StartingWeightKg = null,
+    decimal? TargetWeightKg = null,
+    int DailyCalorieTarget = 1950,
+    int TodayProteinG = 0,
+    int ProteinTargetG = 140,
+    int TodayCarbsG = 0,
+    int CarbsTargetG = 200,
+    int TodayFatG = 0,
+    int FatTargetG = 60);

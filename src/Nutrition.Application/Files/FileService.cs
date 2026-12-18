@@ -104,6 +104,15 @@ public sealed class FileService : IFileService
                     cancellationToken);
         }
 
+        if (!isAllowed && file.Category == FileCategory.DietPlanPdf)
+        {
+            isAllowed = await _db.BookingDietPlans
+                .AsNoTracking()
+                .AnyAsync(
+                    p => p.PdfFileId == file.Id && (p.PatientId == requesterUserId || p.DoctorId == requesterUserId),
+                    cancellationToken);
+        }
+
         if (!isAllowed)
         {
             throw DomainException.Forbidden("file-access-denied", "You do not have permission to access this file.");

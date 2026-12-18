@@ -40,5 +40,25 @@ public sealed class LogMealRequestValidator : AbstractValidator<LogMealRequest>
             .WithMessage("MealType must be Breakfast, Lunch, Dinner, or Snack.");
         RuleFor(x => x.Description).NotEmpty().MinimumLength(2).MaximumLength(500);
         RuleFor(x => x.EstimatedCalories).InclusiveBetween(1, 5000).When(x => x.EstimatedCalories.HasValue);
+        RuleFor(x => x.ProteinG).InclusiveBetween(0, 500).When(x => x.ProteinG.HasValue);
+        RuleFor(x => x.CarbsG).InclusiveBetween(0, 800).When(x => x.CarbsG.HasValue);
+        RuleFor(x => x.FatG).InclusiveBetween(0, 400).When(x => x.FatG.HasValue);
+    }
+}
+
+public sealed class UpdatePatientHealthProfileRequestValidator : AbstractValidator<UpdatePatientHealthProfileRequest>
+{
+    public UpdatePatientHealthProfileRequestValidator()
+    {
+        RuleFor(x => x.HeightCm).InclusiveBetween(80m, 250m).When(x => x.HeightCm.HasValue);
+        RuleFor(x => x.StartingWeightKg).InclusiveBetween(20m, 350m).When(x => x.StartingWeightKg.HasValue);
+        RuleFor(x => x.TargetWeightKg).InclusiveBetween(20m, 350m).When(x => x.TargetWeightKg.HasValue);
+        RuleFor(x => x.DailyCalorieTarget).InclusiveBetween(800, 6000);
+        RuleFor(x => x.ProteinTargetG).InclusiveBetween(20, 400);
+        RuleFor(x => x.CarbsTargetG).InclusiveBetween(20, 700);
+        RuleFor(x => x.FatTargetG).InclusiveBetween(15, 250);
+        RuleFor(x => x.GoalSummary).MaximumLength(200).When(x => !string.IsNullOrWhiteSpace(x.GoalSummary));
+        RuleFor(x => x.Allergies).MaximumLength(500).When(x => !string.IsNullOrWhiteSpace(x.Allergies));
+        RuleFor(x => x.MedicalNotes).MaximumLength(1000).When(x => !string.IsNullOrWhiteSpace(x.MedicalNotes));
     }
 }

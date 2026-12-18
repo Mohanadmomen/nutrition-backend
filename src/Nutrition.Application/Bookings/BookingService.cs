@@ -385,7 +385,8 @@ public sealed class BookingService : IBookingService
                     payment.SubmittedAmount,
                     payment.ReviewStatus.ToString(),
                     payment.RejectionReason,
-                    payment.SubmittedAtUtc),
+                    payment.SubmittedAtUtc,
+                    $"/api/v1/files/{payment.ScreenshotFileId}"),
             canCancelFullRefund,
             canReview);
     }

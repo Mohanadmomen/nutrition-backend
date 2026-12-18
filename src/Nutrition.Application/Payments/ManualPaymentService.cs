@@ -60,7 +60,7 @@ public sealed class ManualPaymentService : IManualPaymentService
         var normalizedRef = PaymentReferenceNormalizer.Normalize(request.ReferenceNumber);
         if (normalizedRef.Length < 4)
         {
-            throw DomainException.BadRequest("invalid-reference", "Transaction reference number is too short.");
+            throw DomainException.BadRequest("invalid-reference", "Sender phone or account number is too short.");
         }
 
         var now = _clock.UtcNow;
@@ -86,21 +86,6 @@ public sealed class ManualPaymentService : IManualPaymentService
             throw DomainException.Conflict(
                 "hold-expired",
                 "Your 30-minute hold has expired. Please select an available slot again.");
-        }
-
-        // Fast-path duplicate reference check (SQL Server UX_ManualPayments_ReferenceNumber is the atomic referee).
-        var referenceInUse = await _db.ManualPayments
-            .AsNoTracking()
-            .AnyAsync(p => p.ReferenceNumber == normalizedRef
-                           && (p.ReviewStatus == PaymentReviewStatus.Pending
-                               || p.ReviewStatus == PaymentReviewStatus.Approved),
-                cancellationToken);
-
-        if (referenceInUse)
-        {
-            throw DomainException.Conflict(
-                "duplicate-payment-reference",
-                "This transaction reference number has already been used.");
         }
 
         var screenshot = await _fileService.UploadPrivateFileAsync(
@@ -139,8 +124,8 @@ public sealed class ManualPaymentService : IManualPaymentService
         catch (DbUpdateException ex) when (BookingService.IsUniqueConstraintViolation(ex))
         {
             throw DomainException.Conflict(
-                "duplicate-payment-reference",
-                "This transaction reference number has already been submitted.");
+                "payment-already-submitted",
+                "A payment proof has already been submitted for this booking.");
         }
 
         return new ManualPaymentSummaryDto(
@@ -150,6 +135,7 @@ public sealed class ManualPaymentService : IManualPaymentService
             payment.SubmittedAmount,
             payment.ReviewStatus.ToString(),
             payment.RejectionReason,
-            payment.SubmittedAtUtc);
+            payment.SubmittedAtUtc,
+            $"/api/v1/files/{screenshot.Id}");
     }
 }

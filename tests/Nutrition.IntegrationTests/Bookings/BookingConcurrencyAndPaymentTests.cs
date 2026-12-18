@@ -125,12 +125,12 @@ public sealed class BookingConcurrencyAndPaymentTests : IAsyncLifetime
             new CancelBookingRequest("Changed my mind"));
         Assert.Equal(HttpStatusCode.Conflict, cancelWhileReview.StatusCode);
 
-        // 7. Reusing the exact same normalized reference on another booking is blocked (409)
+        // 7. Reusing the same sender phone/InstaPay number on another booking is allowed
         var booking2 = await (await otherClient.PostAsJsonAsync("/api/v1/bookings/hold",
             new HoldSlotRequest(slot2!.Id))).Content.ReadFromJsonAsync<BookingDetailDto>();
 
-        var duplicateRefResp = await UploadPaymentAsync(otherClient, booking2!.Id, "InstaPay", "IPN99887766", 450m);
-        Assert.Equal(HttpStatusCode.Conflict, duplicateRefResp.StatusCode);
+        var reuseSenderResp = await UploadPaymentAsync(otherClient, booking2!.Id, "InstaPay", "IPN99887766", 450m);
+        Assert.Equal(HttpStatusCode.Created, reuseSenderResp.StatusCode);
 
         // 8. Simulate Admin confirming booking1 -> Doctor sets Meet link -> Patient sees Meet link
         using (var scope = _factory.Services.CreateScope())

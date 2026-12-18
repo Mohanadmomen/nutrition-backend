@@ -25,6 +25,7 @@ public static class DependencyInjection
         services.AddScoped<IDoctorProfileService, DoctorProfileService>();
         services.AddScoped<IDoctorSlotService, DoctorSlotService>();
         services.AddScoped<IBookingService, BookingService>();
+        services.AddScoped<IBookingWorkspaceService, BookingWorkspaceService>();
         services.AddScoped<IManualPaymentService, ManualPaymentService>();
         services.AddScoped<IDoctorBookingService, DoctorBookingService>();
         services.AddScoped<IReviewService, ReviewService>();

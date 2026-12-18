@@ -30,6 +30,11 @@ public sealed class AppDbContext
     public DbSet<WaterGoal> WaterGoals => Set<WaterGoal>();
     public DbSet<WaterLog> WaterLogs => Set<WaterLog>();
     public DbSet<MealLog> MealLogs => Set<MealLog>();
+    public DbSet<PatientHealthProfile> PatientHealthProfiles => Set<PatientHealthProfile>();
+    public DbSet<BookingDietPlan> BookingDietPlans => Set<BookingDietPlan>();
+    public DbSet<BookingMessage> BookingMessages => Set<BookingMessage>();
+    public DbSet<RestaurantMenuItem> RestaurantMenuItems => Set<RestaurantMenuItem>();
+    public DbSet<PatientFavoriteDoctor> PatientFavoriteDoctors => Set<PatientFavoriteDoctor>();
     public DbSet<DevicePushToken> DevicePushTokens => Set<DevicePushToken>();
     public DbSet<NotificationLog> NotificationLogs => Set<NotificationLog>();
 
