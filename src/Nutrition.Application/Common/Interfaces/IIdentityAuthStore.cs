@@ -10,7 +10,8 @@ public sealed record IdentityUserRecord(
     bool IsActive,
     bool IsDeleted,
     string? ApprovalStatus,
-    string? RejectionReason);
+    string? RejectionReason,
+    string? PhoneNumber = null);
 
 public sealed record PublicUserBasicInfo(Guid Id, string FullName, string? CityArea);
 
@@ -70,6 +71,8 @@ public interface IIdentityAuthStore
         string fullName,
         string preferredLocale,
         string? cityArea,
+        string? email = null,
+        string? phoneNumber = null,
         CancellationToken cancellationToken = default);
 
     Task AnonymizeAndDeleteAccountAsync(

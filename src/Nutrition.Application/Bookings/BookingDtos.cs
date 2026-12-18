@@ -57,7 +57,11 @@ public sealed record BookingDetailDto(
     string? CancellationReason,
     ManualPaymentSummaryDto? ManualPayment,
     bool CanCancelWithFullRefund,
-    bool CanReview);
+    bool CanReview,
+    string RefundStatus = "None",
+    decimal? RefundAmountEgp = null,
+    string? RefundReference = null,
+    DateTime? RefundPaidAtUtc = null);
 
 public sealed record DoctorReviewDto(
     Guid Id,
@@ -133,5 +137,40 @@ public sealed record BookingMessagesResponseDto(
     bool CanSend,
     int DaysRemaining,
     IReadOnlyList<BookingMessageDto> Messages);
+
+public sealed record PatientChatSummaryDto(
+    Guid BookingId,
+    string BookingReference,
+    Guid DoctorId,
+    string DoctorName,
+    string DoctorSpecialty,
+    string? DoctorAvatarUrl,
+    string BookingStatus,
+    bool CanSend,
+    int DaysRemaining,
+    string? LastMessageBody,
+    DateTime? LastMessageAtUtc,
+    int MessageCount);
+
+public sealed record PatientPaymentTrackItemDto(
+    Guid BookingId,
+    string BookingReference,
+    string DoctorName,
+    string DoctorSpecialty,
+    DateTime SessionStartAtUtc,
+    string BookingStatus,
+    DateTime? HoldExpiresAtUtc,
+    decimal GrossAmountEgp,
+    string? Method,
+    string? SenderNumber,
+    decimal? SubmittedAmount,
+    string? ReviewStatus,
+    string? RejectionReason,
+    DateTime? SubmittedAtUtc,
+    string? ScreenshotUrl,
+    string RefundStatus,
+    decimal? RefundAmountEgp,
+    string? RefundReference,
+    DateTime? RefundPaidAtUtc);
 
 public sealed record SendBookingMessageRequest(string Body);

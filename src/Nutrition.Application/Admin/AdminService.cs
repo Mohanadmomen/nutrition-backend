@@ -555,9 +555,54 @@ public sealed class AdminService : IAdminService
             .Where(b => bookingIds.Contains(b.Id))
             .ToDictionaryAsync(b => b.Id, cancellationToken);
 
+        var patientIds = rows
+            .Where(r => r.PatientId.HasValue)
+            .Select(r => r.PatientId!.Value)
+            .Distinct()
+            .ToList();
+        var patients = patientIds.Count > 0
+            ? await _identityStore.GetAllUsersByIdsAsync(patientIds, cancellationToken)
+            : new Dictionary<Guid, PublicUserBasicInfo>();
+
+        var payments = await _db.ManualPayments.AsNoTracking()
+            .Where(p => bookingIds.Contains(p.BookingId))
+            .ToDictionaryAsync(p => p.BookingId, cancellationToken);
+
+        var settledEntries = await _db.LedgerEntries.AsNoTracking()
+            .Where(l => bookingIds.Contains(l.BookingId)
+                        && !l.IsVoided
+                        && (l.EntryType == LedgerEntryType.RefundPaid
+                            || l.EntryType == LedgerEntryType.DoctorPayoutPaid))
+            .Select(l => new { l.BookingId, l.EntryType })
+            .ToListAsync(cancellationToken);
+
+        var refundPaidBookings = settledEntries
+            .Where(x => x.EntryType == LedgerEntryType.RefundPaid)
+            .Select(x => x.BookingId)
+            .ToHashSet();
+
+        var payoutPaidBookings = settledEntries
+            .Where(x => x.EntryType == LedgerEntryType.DoctorPayoutPaid)
+            .Select(x => x.BookingId)
+            .ToHashSet();
+
         return rows.Select(l =>
         {
             bookings.TryGetValue(l.BookingId, out var b);
+            PublicUserBasicInfo? pat = null;
+            if (l.PatientId.HasValue)
+            {
+                patients.TryGetValue(l.PatientId.Value, out pat);
+            }
+            payments.TryGetValue(l.BookingId, out var pay);
+            var isSettled = l.EntryType switch
+            {
+                LedgerEntryType.RefundDue => refundPaidBookings.Contains(l.BookingId),
+                LedgerEntryType.DoctorPayable => payoutPaidBookings.Contains(l.BookingId),
+                LedgerEntryType.RefundPaid or LedgerEntryType.DoctorPayoutPaid => true,
+                _ => false,
+            };
+
             return new AdminLedgerRowDto(
                 l.Id,
                 l.BookingId,
@@ -569,7 +614,12 @@ public sealed class AdminService : IAdminService
                 l.IsVoided,
                 l.VoidReason,
                 l.ExternalTransferReference,
-                l.CreatedAtUtc);
+                l.CreatedAtUtc,
+                pat?.FullName,
+                null,
+                pay?.Method.ToString(),
+                pay?.ReferenceNumber,
+                isSettled);
         }).ToList();
     }
 
@@ -678,6 +728,23 @@ public sealed class AdminService : IAdminService
             RecordedByAdminId = adminId,
             CreatedAtUtc = now
         });
+
+        if (refundDue.PatientId.HasValue)
+        {
+            _db.NotificationLogs.Add(new NotificationLog
+            {
+                Id = Guid.NewGuid(),
+                UserId = refundDue.PatientId.Value,
+                Type = "RefundPaid",
+                TitleEn = "Refund Transferred",
+                TitleAr = "تم تحويل الاسترداد",
+                BodyEn = $"Your refund of {refundDue.Amount:N2} EGP has been transferred (Ref: {request.ExternalTransferReference.Trim()}).",
+                BodyAr = $"تم تحويل مبلغ الاسترداد ({refundDue.Amount:N2} ج.م) إليك بنجاح (مرجع: {request.ExternalTransferReference.Trim()}).",
+                ReferenceId = bookingId,
+                IsRead = false,
+                CreatedAtUtc = now
+            });
+        }
 
         _audit.Stage(
             adminId,

@@ -6,20 +6,44 @@
 
 @{
     var isAr = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName != "en";
+    var pendingRefundCount = _rows.Count(r => !r.IsVoided && r.EntryType == "RefundDue" && !r.IsSettled);
+    var visibleRows = _filter switch
+    {
+        "pending_refunds" => _rows.Where(r => !r.IsVoided && r.EntryType == "RefundDue" && !r.IsSettled).ToList(),
+        "completed_refunds" => _rows.Where(r => r.EntryType == "RefundPaid").ToList(),
+        "payouts" => _rows.Where(r => r.EntryType == "DoctorPayable" || r.EntryType == "DoctorPayoutPaid").ToList(),
+        _ => _rows
+    };
 }
 
-<h1 class="page-title">@(isAr ? "السجل المالي والتحويلات" : "Financial Ledger, Payouts & Refunds")</h1>
+<h1 class="page-title">@(isAr ? "السجل المالي والتحويلات والاستردادات" : "Financial Ledger, Payouts & Refunds")</h1>
 
 @if (!string.IsNullOrEmpty(_message))
 {
     <div class="@(_isError ? "alert-error" : "alert-success")">@_message</div>
 }
 
+<div class="row-actions" style="margin-bottom: 14px; flex-wrap: wrap;">
+    <button class="btn @(_filter == "all" ? "btn-primary" : "")" @onclick='() => _filter = "all"'>
+        @(isAr ? "الكل" : "All") (@_rows.Count)
+    </button>
+    <button class="btn @(_filter == "pending_refunds" ? "btn-primary" : "")" @onclick='() => _filter = "pending_refunds"'>
+        @(isAr ? "استردادات معلقة" : "Pending Refunds") (@pendingRefundCount)
+    </button>
+    <button class="btn @(_filter == "completed_refunds" ? "btn-primary" : "")" @onclick='() => _filter = "completed_refunds"'>
+        @(isAr ? "استردادات مكتملة" : "Completed Refunds")
+    </button>
+    <button class="btn @(_filter == "payouts" ? "btn-primary" : "")" @onclick='() => _filter = "payouts"'>
+        @(isAr ? "مستحقات الأطباء" : "Doctor Payouts")
+    </button>
+</div>
+
 <div class="panel">
     <table>
         <thead>
             <tr>
                 <th>@(isAr ? "الحجز" : "Booking")</th>
+                <th>@(isAr ? "المريض / حساب الاسترداد" : "Patient & Sender Account")</th>
                 <th>@(isAr ? "النوع" : "Entry Type")</th>
                 <th>@(isAr ? "المبلغ" : "Amount (EGP)")</th>
                 <th>@(isAr ? "الحالة" : "State")</th>
@@ -28,10 +52,21 @@
             </tr>
         </thead>
         <tbody>
-            @foreach (var row in _rows)
+            @foreach (var row in visibleRows)
             {
                 <tr>
                     <td><code>@row.BookingReference</code><br /><small>@row.BookingStatus</small></td>
+                    <td>
+                        @if (!string.IsNullOrEmpty(row.PatientName))
+                        {
+                            <strong>@row.PatientName</strong>
+                        }
+                        @if (!string.IsNullOrEmpty(row.PaymentMethod) || !string.IsNullOrEmpty(row.SenderPaymentNumber))
+                        {
+                            <br />
+                            <small>@row.PaymentMethod · <code>@row.SenderPaymentNumber</code></small>
+                        }
+                    </td>
                     <td>@row.EntryType</td>
                     <td>@row.Amount.ToString("N2")</td>
                     <td>
@@ -43,14 +78,18 @@
                         {
                             <code>@row.ExternalTransferReference</code>
                         }
+                        else if (row.IsSettled)
+                        {
+                            <span class="badge badge-success">@(isAr ? "تمت التسوية ✓" : "Settled ✓")</span>
+                        }
                         else
                         {
-                            <span class="badge">Active</span>
+                            <span class="badge badge-warn">@(isAr ? "قيد الانتظار" : "Pending")</span>
                         }
                     </td>
                     <td>@CairoTimeHelper.ToCairoTime(row.CreatedAtUtc).ToString("yyyy-MM-dd HH:mm")</td>
                     <td>
-                        @if (!row.IsVoided && (row.EntryType == "DoctorPayable" || row.EntryType == "RefundDue"))
+                        @if (!row.IsVoided && !row.IsSettled && (row.EntryType == "DoctorPayable" || row.EntryType == "RefundDue"))
                         {
                             <div class="row-actions">
                                 <input class="input" style="max-width:160px;" placeholder="@(isAr ? "مرجع التحويل" : "Transfer Ref")" @bind="_refs[row.Id]" />
@@ -64,6 +103,10 @@
                                 }
                             </div>
                         }
+                        else if (row.IsSettled && (row.EntryType == "DoctorPayable" || row.EntryType == "RefundDue"))
+                        {
+                            <span class="badge badge-success">@(isAr ? "مدفوع ✓" : "Settled ✓")</span>
+                        }
                     </td>
                 </tr>
             }
@@ -74,6 +117,7 @@
 @code {
     private IReadOnlyList<AdminLedgerRowDto> _rows = [];
     private readonly Dictionary<Guid, string> _refs = new();
+    private string _filter = "all";
     private string? _message;
     private bool _isError;
 

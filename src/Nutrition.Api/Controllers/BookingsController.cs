@@ -63,6 +63,24 @@ public sealed class BookingsController : ControllerBase
         return Ok(result);
     }
 
+    [HttpGet("chats")]
+    [ProducesResponseType(typeof(IReadOnlyList<PatientChatSummaryDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<PatientChatSummaryDto>>> GetMyChats(
+        CancellationToken cancellationToken)
+    {
+        var chats = await _workspaceService.GetPatientChatsAsync(_currentUser.UserId!.Value, cancellationToken);
+        return Ok(chats);
+    }
+
+    [HttpGet("payments")]
+    [ProducesResponseType(typeof(IReadOnlyList<PatientPaymentTrackItemDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<PatientPaymentTrackItemDto>>> GetMyPayments(
+        CancellationToken cancellationToken)
+    {
+        var payments = await _bookingService.GetMyPaymentsAsync(_currentUser.UserId!.Value, cancellationToken);
+        return Ok(payments);
+    }
+
     [HttpGet("{bookingId:guid}")]
     [ProducesResponseType(typeof(BookingDetailDto), StatusCodes.Status200OK)]
     public async Task<ActionResult<BookingDetailDto>> GetDetail(

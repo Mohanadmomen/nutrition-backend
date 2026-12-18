@@ -178,8 +178,21 @@ internal sealed class FakeIdentityAuthStore : IIdentityAuthStore
         Task.CompletedTask;
 
     public Task<IdentityUserRecord> UpdatePreferencesAsync(
-        Guid userId, string fullName, string preferredLocale, string? cityArea, CancellationToken cancellationToken = default) =>
-        Task.FromResult(_user with { FullName = fullName, PreferredLocale = preferredLocale, CityArea = cityArea });
+        Guid userId,
+        string fullName,
+        string preferredLocale,
+        string? cityArea,
+        string? email = null,
+        string? phoneNumber = null,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(_user with
+        {
+            FullName = fullName,
+            PreferredLocale = preferredLocale,
+            CityArea = cityArea,
+            Email = email ?? _user.Email,
+            PhoneNumber = phoneNumber ?? _user.PhoneNumber
+        });
 
     public Task AnonymizeAndDeleteAccountAsync(Guid userId, DateTime deletedAtUtc, CancellationToken cancellationToken = default)
     {

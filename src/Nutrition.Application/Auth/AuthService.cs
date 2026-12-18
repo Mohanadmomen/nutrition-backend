@@ -317,6 +317,8 @@ public sealed class AuthService : IAuthService
             request.FullName.Trim(),
             request.PreferredLocale.Trim(),
             string.IsNullOrWhiteSpace(request.CityArea) ? null : request.CityArea.Trim(),
+            string.IsNullOrWhiteSpace(request.Email) ? null : request.Email.Trim(),
+            string.IsNullOrWhiteSpace(request.PhoneNumber) ? null : request.PhoneNumber.Trim(),
             cancellationToken);
 
         return MapSummary(updated);
@@ -408,7 +410,8 @@ public sealed class AuthService : IAuthService
             user.PreferredLocale,
             user.CityArea,
             user.ApprovalStatus,
-            user.RejectionReason);
+            user.RejectionReason,
+            user.PhoneNumber);
 
     private static async Task ValidateOrThrowAsync<T>(
         IValidator<T> validator,

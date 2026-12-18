@@ -21,7 +21,9 @@ public sealed record LogoutRequest(
 public sealed record UpdatePreferencesRequest(
     string FullName,
     string PreferredLocale,
-    string? CityArea);
+    string? CityArea,
+    string? Email = null,
+    string? PhoneNumber = null);
 
 public sealed record DeleteAccountRequest(
     string CurrentPassword);
@@ -34,7 +36,8 @@ public sealed record UserSummaryDto(
     string PreferredLocale,
     string? CityArea,
     string? ApprovalStatus,
-    string? RejectionReason);
+    string? RejectionReason,
+    string? PhoneNumber = null);
 
 public sealed record AuthResponse(
     string AccessToken,

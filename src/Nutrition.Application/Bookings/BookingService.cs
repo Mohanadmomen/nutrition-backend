@@ -18,6 +18,7 @@ public interface IBookingService
     Task<PagedResult<BookingListItemDto>> GetMyBookingsAsync(Guid patientId, BookingStatus? status, int page, int pageSize, CancellationToken cancellationToken = default);
     Task<BookingDetailDto> GetBookingDetailAsync(Guid patientId, Guid bookingId, CancellationToken cancellationToken = default);
     Task<BookingDetailDto> CancelByPatientAsync(Guid patientId, Guid bookingId, CancelBookingRequest request, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<PatientPaymentTrackItemDto>> GetMyPaymentsAsync(Guid patientId, CancellationToken cancellationToken = default);
 }
 
 public sealed class BookingService : IBookingService
@@ -360,6 +361,21 @@ public sealed class BookingService : IBookingService
 
         var canReview = booking.Status == BookingStatus.Completed && !hasReview;
 
+        var refundEntries = await _db.LedgerEntries
+            .AsNoTracking()
+            .Where(l => l.BookingId == booking.Id
+                        && !l.IsVoided
+                        && (l.EntryType == LedgerEntryType.RefundDue || l.EntryType == LedgerEntryType.RefundPaid))
+            .ToListAsync(cancellationToken);
+
+        var refundDue = refundEntries.FirstOrDefault(l => l.EntryType == LedgerEntryType.RefundDue);
+        var refundPaid = refundEntries.FirstOrDefault(l => l.EntryType == LedgerEntryType.RefundPaid);
+        var refundStatus = refundPaid is not null
+            ? "Paid"
+            : refundDue is not null
+                ? "Pending"
+                : "None";
+
         return new BookingDetailDto(
             booking.Id,
             booking.BookingReference,
@@ -388,7 +404,95 @@ public sealed class BookingService : IBookingService
                     payment.SubmittedAtUtc,
                     $"/api/v1/files/{payment.ScreenshotFileId}"),
             canCancelFullRefund,
-            canReview);
+            canReview,
+            refundStatus,
+            refundPaid?.Amount ?? refundDue?.Amount,
+            refundPaid?.ExternalTransferReference,
+            refundPaid?.CreatedAtUtc);
+    }
+
+    public async Task<IReadOnlyList<PatientPaymentTrackItemDto>> GetMyPaymentsAsync(
+        Guid patientId,
+        CancellationToken cancellationToken = default)
+    {
+        var bookings = await _db.Bookings
+            .AsNoTracking()
+            .Where(b => b.PatientId == patientId)
+            .OrderByDescending(b => b.CreatedAtUtc)
+            .Take(50)
+            .ToListAsync(cancellationToken);
+
+        if (bookings.Count == 0)
+        {
+            return [];
+        }
+
+        var bookingIds = bookings.Select(b => b.Id).ToList();
+        var doctorIds = bookings.Select(b => b.DoctorId).Distinct().ToList();
+
+        var doctors = await _identityStore.GetActiveUsersByIdsAsync(doctorIds, cancellationToken);
+        var specialties = await _db.DoctorProfiles
+            .AsNoTracking()
+            .Where(d => doctorIds.Contains(d.UserId))
+            .ToDictionaryAsync(d => d.UserId, d => d.Specialty, cancellationToken);
+
+        var payments = await _db.ManualPayments
+            .AsNoTracking()
+            .Where(p => bookingIds.Contains(p.BookingId))
+            .ToDictionaryAsync(p => p.BookingId, cancellationToken);
+
+        var refundEntries = await _db.LedgerEntries
+            .AsNoTracking()
+            .Where(l => bookingIds.Contains(l.BookingId)
+                        && !l.IsVoided
+                        && (l.EntryType == LedgerEntryType.RefundDue || l.EntryType == LedgerEntryType.RefundPaid))
+            .ToListAsync(cancellationToken);
+
+        var refundDueLookup = refundEntries
+            .Where(l => l.EntryType == LedgerEntryType.RefundDue)
+            .GroupBy(l => l.BookingId)
+            .ToDictionary(g => g.Key, g => g.First());
+
+        var refundPaidLookup = refundEntries
+            .Where(l => l.EntryType == LedgerEntryType.RefundPaid)
+            .GroupBy(l => l.BookingId)
+            .ToDictionary(g => g.Key, g => g.First());
+
+        return bookings.Select(b =>
+        {
+            doctors.TryGetValue(b.DoctorId, out var docUser);
+            specialties.TryGetValue(b.DoctorId, out var specialty);
+            payments.TryGetValue(b.Id, out var pay);
+            refundDueLookup.TryGetValue(b.Id, out var refundDue);
+            refundPaidLookup.TryGetValue(b.Id, out var refundPaid);
+
+            var refundStatus = refundPaid is not null
+                ? "Paid"
+                : refundDue is not null
+                    ? "Pending"
+                    : "None";
+
+            return new PatientPaymentTrackItemDto(
+                b.Id,
+                b.BookingReference,
+                docUser?.FullName ?? "Doctor",
+                specialty ?? string.Empty,
+                b.SessionStartAtUtc,
+                b.Status.ToString(),
+                b.HoldExpiresAtUtc,
+                b.GrossAmount,
+                pay?.Method.ToString(),
+                pay?.ReferenceNumber,
+                pay?.SubmittedAmount,
+                pay?.ReviewStatus.ToString(),
+                pay?.RejectionReason,
+                pay?.SubmittedAtUtc,
+                pay is not null ? $"/api/v1/files/{pay.ScreenshotFileId}" : null,
+                refundStatus,
+                refundPaid?.Amount ?? refundDue?.Amount,
+                refundPaid?.ExternalTransferReference,
+                refundPaid?.CreatedAtUtc);
+        }).ToList();
     }
 
     private async Task<decimal> GetCurrentCommissionRateAsync(CancellationToken cancellationToken)

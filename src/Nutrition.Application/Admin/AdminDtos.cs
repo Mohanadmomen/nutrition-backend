@@ -68,7 +68,12 @@ public sealed record AdminLedgerRowDto(
     bool IsVoided,
     string? VoidReason,
     string? ExternalTransferReference,
-    DateTime CreatedAtUtc);
+    DateTime CreatedAtUtc,
+    string? PatientName = null,
+    string? PatientPhone = null,
+    string? PaymentMethod = null,
+    string? SenderPaymentNumber = null,
+    bool IsSettled = false);
 
 public sealed record UpdateCommissionRateRequest(decimal DefaultCommissionRate);
 

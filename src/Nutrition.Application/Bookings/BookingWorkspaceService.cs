@@ -20,6 +20,7 @@ public interface IBookingWorkspaceService
     Task<PatientIntakeSummaryDto> GetPatientIntakeForBookingAsync(Guid doctorId, Guid bookingId, CancellationToken cancellationToken = default);
     Task<BookingMessagesResponseDto> GetMessagesAsync(Guid userId, string role, Guid bookingId, CancellationToken cancellationToken = default);
     Task<BookingMessageDto> SendMessageAsync(Guid userId, string role, Guid bookingId, SendBookingMessageRequest request, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<PatientChatSummaryDto>> GetPatientChatsAsync(Guid patientId, CancellationToken cancellationToken = default);
 }
 
 public sealed class BookingWorkspaceService : IBookingWorkspaceService
@@ -239,6 +240,76 @@ public sealed class BookingWorkspaceService : IBookingWorkspaceService
             entity.SenderName,
             entity.Body,
             entity.CreatedAtUtc);
+    }
+
+    public async Task<IReadOnlyList<PatientChatSummaryDto>> GetPatientChatsAsync(
+        Guid patientId,
+        CancellationToken cancellationToken = default)
+    {
+        var bookings = await _db.Bookings
+            .AsNoTracking()
+            .Where(b => b.PatientId == patientId
+                        && (b.Status == BookingStatus.Confirmed
+                            || b.Status == BookingStatus.Completed
+                            || _db.BookingMessages.Any(m => m.BookingId == b.Id)))
+            .OrderByDescending(b => b.SessionStartAtUtc)
+            .Take(50)
+            .ToListAsync(cancellationToken);
+
+        if (bookings.Count == 0)
+        {
+            return [];
+        }
+
+        var bookingIds = bookings.Select(b => b.Id).ToList();
+        var doctorIds = bookings.Select(b => b.DoctorId).Distinct().ToList();
+
+        var doctors = await _identityStore.GetActiveUsersByIdsAsync(doctorIds, cancellationToken);
+        var profiles = await _db.DoctorProfiles
+            .AsNoTracking()
+            .Where(d => doctorIds.Contains(d.UserId))
+            .ToDictionaryAsync(d => d.UserId, cancellationToken);
+
+        var allMessages = await _db.BookingMessages
+            .AsNoTracking()
+            .Where(m => bookingIds.Contains(m.BookingId))
+            .OrderByDescending(m => m.CreatedAtUtc)
+            .ToListAsync(cancellationToken);
+
+        var messageLookup = allMessages
+            .GroupBy(m => m.BookingId)
+            .ToDictionary(g => g.Key, g => g.ToList());
+
+        var now = _clock.UtcNow;
+
+        return bookings
+            .Select(b =>
+            {
+                var (canSend, daysRemaining) = ComputeFollowUpWindow(b, now);
+                doctors.TryGetValue(b.DoctorId, out var docUser);
+                profiles.TryGetValue(b.DoctorId, out var docProfile);
+                messageLookup.TryGetValue(b.Id, out var threadMsgs);
+                var latest = threadMsgs?.FirstOrDefault();
+
+                return new PatientChatSummaryDto(
+                    b.Id,
+                    b.BookingReference,
+                    b.DoctorId,
+                    docUser?.FullName ?? "Doctor",
+                    docProfile?.Specialty ?? string.Empty,
+                    docProfile?.AvatarFileId.HasValue == true
+                        ? $"/api/v1/files/{docProfile.AvatarFileId.Value}"
+                        : null,
+                    b.Status.ToString(),
+                    canSend,
+                    daysRemaining,
+                    latest?.Body,
+                    latest?.CreatedAtUtc,
+                    threadMsgs?.Count ?? 0);
+            })
+            .OrderByDescending(c => c.LastMessageAtUtc ?? DateTime.MinValue)
+            .ThenByDescending(c => c.CanSend)
+            .ToList();
     }
 
     private async Task<Booking> EnsureAuthorizedBookingAsync(

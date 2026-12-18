@@ -275,6 +275,8 @@ public sealed class IdentityAuthStore : IIdentityAuthStore
         string fullName,
         string preferredLocale,
         string? cityArea,
+        string? email = null,
+        string? phoneNumber = null,
         CancellationToken cancellationToken = default)
     {
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
@@ -283,9 +285,33 @@ public sealed class IdentityAuthStore : IIdentityAuthStore
             throw DomainException.Unauthorized("account-unavailable", "Account is not active.");
         }
 
+        if (!string.IsNullOrWhiteSpace(email))
+        {
+            var trimmedEmail = email.Trim();
+            var normalizedEmail = _userManager.NormalizeEmail(trimmedEmail);
+            if (!string.Equals(user.NormalizedEmail, normalizedEmail, StringComparison.Ordinal))
+            {
+                var taken = await _db.Users
+                    .AsNoTracking()
+                    .AnyAsync(u => u.Id != userId && u.NormalizedEmail == normalizedEmail, cancellationToken);
+                if (taken)
+                {
+                    throw DomainException.Conflict(
+                        "email-already-in-use",
+                        "This email address is already registered to another account.");
+                }
+
+                user.Email = trimmedEmail;
+                user.NormalizedEmail = normalizedEmail;
+                user.UserName = trimmedEmail;
+                user.NormalizedUserName = _userManager.NormalizeName(trimmedEmail);
+            }
+        }
+
         user.FullName = fullName;
         user.PreferredLocale = preferredLocale;
         user.CityArea = cityArea;
+        user.PhoneNumber = string.IsNullOrWhiteSpace(phoneNumber) ? null : phoneNumber.Trim();
 
         await _db.SaveChangesAsync(cancellationToken);
         return await MapAsync(user);
@@ -369,6 +395,7 @@ public sealed class IdentityAuthStore : IIdentityAuthStore
             user.IsActive,
             user.IsDeleted,
             approvalStatus,
-            rejectionReason);
+            rejectionReason,
+            user.PhoneNumber);
     }
 }
