@@ -4,7 +4,6 @@ using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Nutrition.Application.Auth;
 using Nutrition.Application.Common.Models;
@@ -29,18 +28,12 @@ public sealed class SpatialAndOwnershipTests : IAsyncLifetime
             .WithWebHostBuilder(builder =>
             {
                 builder.UseEnvironment("Development");
-                builder.ConfigureAppConfiguration((_, config) =>
-                {
-                    config.AddInMemoryCollection(new Dictionary<string, string?>
-                    {
-                        ["ConnectionStrings:DefaultConnection"] = connectionString,
-                        ["Jwt:SigningKey"] = "INTEGRATION_TEST_SECRET_KEY_AT_LEAST_32_CHARACTERS",
-                        ["SeedAdmin:Email"] = "admin.food@nutrition.eg",
-                        ["SeedAdmin:Password"] = "AdminPass2026!",
-                        ["SeedSampleData"] = "false",
-                        ["RateLimiting:AuthPermitLimit"] = "100"
-                    });
-                });
+                builder.UseSetting("ConnectionStrings:DefaultConnection", connectionString);
+                builder.UseSetting("Jwt:SigningKey", "INTEGRATION_TEST_SECRET_KEY_AT_LEAST_32_CHARACTERS");
+                builder.UseSetting("SeedAdmin:Email", "admin.food@nutrition.eg");
+                builder.UseSetting("SeedAdmin:Password", "AdminPass2026!");
+                builder.UseSetting("SeedSampleData", "false");
+                builder.UseSetting("RateLimiting:AuthPermitLimit", "100");
             });
 
         return Task.CompletedTask;
@@ -48,10 +41,31 @@ public sealed class SpatialAndOwnershipTests : IAsyncLifetime
 
     public async Task DisposeAsync()
     {
-        using var scope = _factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        await db.Database.EnsureDeletedAsync();
-        await _factory.DisposeAsync();
+        try
+        {
+            if (_factory is not null)
+            {
+                using var scope = _factory.Services.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                var connectedDb = db.Database.GetDbConnection().Database;
+                if (string.IsNullOrWhiteSpace(connectedDb)
+                    || string.Equals(connectedDb, "NutritionDb", StringComparison.OrdinalIgnoreCase)
+                    || !string.Equals(connectedDb, _dbName, StringComparison.Ordinal))
+                {
+                    throw new InvalidOperationException(
+                        $"SAFETY ABORT: Refusing to delete database '{connectedDb}' because it does not match test database '{_dbName}'.");
+                }
+
+                await db.Database.EnsureDeletedAsync();
+            }
+        }
+        finally
+        {
+            if (_factory is not null)
+            {
+                await _factory.DisposeAsync();
+            }
+        }
     }
 
     [Fact]

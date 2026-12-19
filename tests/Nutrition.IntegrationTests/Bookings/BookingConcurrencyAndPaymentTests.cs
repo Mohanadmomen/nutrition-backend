@@ -4,7 +4,6 @@ using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Nutrition.Application.Auth;
 using Nutrition.Application.Bookings;
@@ -35,16 +34,10 @@ public sealed class BookingConcurrencyAndPaymentTests : IAsyncLifetime
             .WithWebHostBuilder(builder =>
             {
                 builder.UseEnvironment("Development");
-                builder.ConfigureAppConfiguration((_, config) =>
-                {
-                    config.AddInMemoryCollection(new Dictionary<string, string?>
-                    {
-                        ["ConnectionStrings:DefaultConnection"] = connectionString,
-                        ["Jwt:SigningKey"] = "INTEGRATION_TEST_SECRET_KEY_AT_LEAST_32_CHARACTERS",
-                        ["FileStorage:RootPath"] = _tempFilesDir,
-                        ["RateLimiting:AuthPermitLimit"] = "100"
-                    });
-                });
+                builder.UseSetting("ConnectionStrings:DefaultConnection", connectionString);
+                builder.UseSetting("Jwt:SigningKey", "INTEGRATION_TEST_SECRET_KEY_AT_LEAST_32_CHARACTERS");
+                builder.UseSetting("FileStorage:RootPath", _tempFilesDir);
+                builder.UseSetting("RateLimiting:AuthPermitLimit", "100");
             });
 
         return Task.CompletedTask;
@@ -52,14 +45,35 @@ public sealed class BookingConcurrencyAndPaymentTests : IAsyncLifetime
 
     public async Task DisposeAsync()
     {
-        using var scope = _factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        await db.Database.EnsureDeletedAsync();
-        await _factory.DisposeAsync();
-
-        if (Directory.Exists(_tempFilesDir))
+        try
         {
-            Directory.Delete(_tempFilesDir, recursive: true);
+            if (_factory is not null)
+            {
+                using var scope = _factory.Services.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                var connectedDb = db.Database.GetDbConnection().Database;
+                if (string.IsNullOrWhiteSpace(connectedDb)
+                    || string.Equals(connectedDb, "NutritionDb", StringComparison.OrdinalIgnoreCase)
+                    || !string.Equals(connectedDb, _dbName, StringComparison.Ordinal))
+                {
+                    throw new InvalidOperationException(
+                        $"SAFETY ABORT: Refusing to delete database '{connectedDb}' because it does not match test database '{_dbName}'.");
+                }
+
+                await db.Database.EnsureDeletedAsync();
+            }
+        }
+        finally
+        {
+            if (_factory is not null)
+            {
+                await _factory.DisposeAsync();
+            }
+
+            if (Directory.Exists(_tempFilesDir))
+            {
+                Directory.Delete(_tempFilesDir, recursive: true);
+            }
         }
     }
 
@@ -233,14 +247,56 @@ public sealed class BookingConcurrencyAndPaymentTests : IAsyncLifetime
         }
     }
 
-    private async Task<AuthResponse> RegisterApprovedDoctorAsync(HttpClient client, string email)
+    [Fact]
+    public async Task ArabicLocale_MultipartDecimalFields_BindCleanly_AndPreserveArabicUiCulture()
+    {
+        var doctorClient = _factory.CreateClient();
+        var patientClient = _factory.CreateClient();
+        doctorClient.DefaultRequestHeaders.AcceptLanguage.ParseAdd("ar");
+        patientClient.DefaultRequestHeaders.AcceptLanguage.ParseAdd("ar");
+
+        // 1. Register doctor with a decimal SessionPriceEgp under Accept-Language: ar
+        var doctorAuth = await RegisterApprovedDoctorAsync(doctorClient, "dr.arabic.decimal@example.com", "450.50");
+        doctorClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", doctorAuth.AccessToken);
+
+        var startUtc = DateTime.UtcNow.AddDays(3).Date.AddHours(12);
+        var slot = await (await doctorClient.PostAsJsonAsync("/api/v1/doctor/slots",
+            new CreateSlotRequest(startUtc, startUtc.AddMinutes(45)))).Content.ReadFromJsonAsync<DoctorSlotDto>();
+
+        // 2. Register patient and hold slot
+        var patientAuth = await RegisterPatientAsync(patientClient, "pat.arabic.decimal@example.com");
+        patientClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", patientAuth.AccessToken);
+
+        var booking = await (await patientClient.PostAsJsonAsync("/api/v1/bookings/hold",
+            new HoldSlotRequest(slot!.Id))).Content.ReadFromJsonAsync<BookingDetailDto>();
+        Assert.NotNull(booking);
+
+        // 3. Submit manual payment proof with "550.0" under Accept-Language: ar
+        var payResp = await UploadPaymentAsync(patientClient, booking!.Id, "InstaPay", "01345678900", 550.0m, "550.0");
+        Assert.Equal(HttpStatusCode.Created, payResp.StatusCode);
+        var summary = await payResp.Content.ReadFromJsonAsync<ManualPaymentSummaryDto>();
+        Assert.NotNull(summary);
+        Assert.Equal(550.00m, summary!.SubmittedAmount);
+
+        // 4. Verify CurrentUICulture remains "ar" for localized responses
+        var policyResp = await patientClient.GetAsync("/api/v1/legal/privacy-policy");
+        Assert.Equal(HttpStatusCode.OK, policyResp.StatusCode);
+        var policy = await policyResp.Content.ReadFromJsonAsync<PrivacyPolicyDto>();
+        Assert.NotNull(policy);
+        Assert.Equal("ar", policy!.Locale);
+    }
+
+    private async Task<AuthResponse> RegisterApprovedDoctorAsync(
+        HttpClient client,
+        string email,
+        string sessionPriceEgp = "450")
     {
         using var form = new MultipartFormDataContent();
         form.Add(new StringContent("د. كريم عادل"), "FullName");
         form.Add(new StringContent(email), "Email");
         form.Add(new StringContent("DoctorPass1"), "Password");
         form.Add(new StringContent("Clinical Nutrition"), "Specialty");
-        form.Add(new StringContent("450"), "SessionPriceEgp");
+        form.Add(new StringContent(sessionPriceEgp), "SessionPriceEgp");
         form.Add(new StringContent("45"), "SessionDurationMinutes");
         form.Add(new StringContent("EG-LIC-777"), "LicenseNumber");
         form.Add(new ByteArrayContent("%PDF-1.7\nLicense"u8.ToArray()), "LicenseFile", "license.pdf");
@@ -271,12 +327,13 @@ public sealed class BookingConcurrencyAndPaymentTests : IAsyncLifetime
         Guid bookingId,
         string method,
         string reference,
-        decimal amount)
+        decimal amount,
+        string? rawAmountOverride = null)
     {
         var form = new MultipartFormDataContent();
         form.Add(new StringContent(method), "Method");
         form.Add(new StringContent(reference), "ReferenceNumber");
-        form.Add(new StringContent(amount.ToString(System.Globalization.CultureInfo.InvariantCulture)), "SubmittedAmount");
+        form.Add(new StringContent(rawAmountOverride ?? amount.ToString(System.Globalization.CultureInfo.InvariantCulture)), "SubmittedAmount");
         form.Add(new ByteArrayContent([0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10]), "Screenshot", "receipt.jpg");
         return client.PostAsync($"/api/v1/bookings/{bookingId}/payment", form);
     }

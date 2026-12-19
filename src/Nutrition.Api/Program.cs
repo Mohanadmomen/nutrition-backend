@@ -154,10 +154,15 @@ builder.Services.AddRateLimiter(options =>
     });
 });
 
-var supportedCultures = new[] { new CultureInfo("ar"), new CultureInfo("en") };
+var arCulture = new CultureInfo("ar")
+{
+    NumberFormat = (NumberFormatInfo)CultureInfo.InvariantCulture.NumberFormat.Clone()
+};
+var enCulture = new CultureInfo("en");
+var supportedCultures = new[] { arCulture, enCulture };
 builder.Services.Configure<RequestLocalizationOptions>(options =>
 {
-    options.DefaultRequestCulture = new RequestCulture("ar");
+    options.DefaultRequestCulture = new RequestCulture(arCulture, arCulture);
     options.SupportedCultures = supportedCultures;
     options.SupportedUICultures = supportedCultures;
 });

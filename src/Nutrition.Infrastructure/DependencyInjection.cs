@@ -20,21 +20,27 @@ public static class DependencyInjection
         this IServiceCollection services,
         IConfiguration configuration)
     {
-        var connectionString = configuration.GetConnectionString("DefaultConnection")
-            ?? throw new InvalidOperationException("Connection string 'DefaultConnection' is missing.");
-
         services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
         services.Configure<FileStorageOptions>(configuration.GetSection(FileStorageOptions.SectionName));
         services.Configure<CommissionOptions>(configuration.GetSection(CommissionOptions.SectionName));
         services.Configure<ManualPaymentOptions>(configuration.GetSection(ManualPaymentOptions.SectionName));
         services.Configure<FcmOptions>(configuration.GetSection(FcmOptions.SectionName));
 
-        services.AddDbContext<AppDbContext>(options =>
+        services.AddDbContext<AppDbContext>((sp, options) =>
+        {
+            var effectiveConfiguration = sp.GetService<IConfiguration>() ?? configuration;
+            var connectionString = effectiveConfiguration.GetConnectionString("DefaultConnection");
+            if (string.IsNullOrWhiteSpace(connectionString))
+            {
+                throw new InvalidOperationException("Connection string 'DefaultConnection' is missing.");
+            }
+
             options.UseSqlServer(connectionString, sqlOptions =>
             {
                 sqlOptions.UseNetTopologySuite();
                 sqlOptions.MigrationsAssembly(typeof(AppDbContext).Assembly.FullName);
-            }));
+            });
+        });
 
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<AppDbContext>());
 
